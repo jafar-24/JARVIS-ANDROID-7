@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+    <meta name="theme-color" content="#020611">
+
+    <title>JARVIS CORE 7.0</title>
+
+    <link rel="stylesheet" href="style.css">
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+
+<body>
+
+    <div id="background-grid"></div>
+    <div id="particles"></div>
+
+    <header class="top-bar">
+
+        <div class="brand">
+            <div class="brand-icon">J</div>
+
+            <div>
+                <h1>JARVIS <span>CORE 7.0</span></h1>
+                <p>ADVANCED PERSONAL AI ECOSYSTEM</p>
+            </div>
+        </div>
+
+        <div class="system-status">
+            <span class="status-light"></span>
+            <span id="system-status">INITIALIZING</span>
+        </div>
+
+    </header>
+
+    <main class="command-center">
+
+        <section class="left-panel glass-panel">
+
+            <h2>CORE INTELLIGENCE</h2>
+
+            <div class="data-item">
+                <span>AI ENGINE</span>
+                <strong id="ai-status">STANDBY</strong>
+            </div>
+
+            <div class="data-item">
+                <span>MEMORY</span>
+                <strong id="memory-status">OFFLINE</strong>
+            </div>
+
+            <div class="data-item">
+                <span>NETWORK</span>
+                <strong id="network-status">CHECKING</strong>
+            </div>
+
+            <div class="data-item">
+                <span>VOICE</span>
+                <strong id="voice-status">STANDBY</strong>
+            </div>
+
+        </section>
+
+        <section class="reactor-section">
+
+            <div class="reactor-heading">
+                <span>ARTIFICIAL INTELLIGENCE</span>
+                <h2>JARVIS CORE</h2>
+                <p>NEURAL REACTOR SYSTEM</p>
+            </div>
+
+            <div id="reactor-container">
+
+                <div class="reactor-glow"></div>
+
+                <div class="reactor-ring ring-one"></div>
+                <div class="reactor-ring ring-two"></div>
+                <div class="reactor-ring ring-three"></div>
+
+                <div class="reactor-core">
+                    <div class="core-inner">
+                        <span>J</span>
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="reactor-status">
+                <span class="status-light"></span>
+                <span id="reactor-state">CORE INITIALIZING</span>
+            </div>
+
+        </section>
+
+        <section class="right-panel glass-panel">
+
+            <h2>SYSTEM OPERATIONS</h2>
+
+            <button class="control-button" onclick="openModule('memory')">
+                MEMORY SYSTEM
+                <span>01</span>
+            </button>
+
+            <button class="control-button" onclick="openModule('vision')">
+                VISION INTELLIGENCE
+                <span>02</span>
+            </button>
+
+            <button class="control-button" onclick="openModule('tasks')">
+                AUTONOMOUS TASKS
+                <span>03</span>
+            </button>
+
+            <button class="control-button" onclick="openModule('security')">
+                CYBERSECURITY
+                <span>04</span>
+            </button>
+
+        </section>
+
+    </main>
+
+    <section class="interaction-panel glass-panel">
+
+        <div class="interaction-heading">
+            <span>COMMAND INTERFACE</span>
+            <span id="connection-label">LOCAL INTERFACE</span>
+        </div>
+
+        <div id="conversation">
+            <p class="jarvis-message">
+                JARVIS CORE 7.0 INITIALIZED.
+                AWAITING YOUR COMMAND, SIR.
+            </p>
+        </div>
+
+        <div class="command-input">
+
+            <input
+                type="text"
+                id="command-input"
+                placeholder="Enter your command, Sir..."
+                autocomplete="off">
+
+            <button id="send-button" onclick="sendCommand()">
+                SEND
+            </button>
+
+        </div>
+
+        <div class="bottom-controls">
+
+            <button onclick="toggleVoice()" id="voice-button">
+                VOICE
+            </button>
+
+            <span>JARVIS CORE 7.0</span>
+
+            <span>PROJECT NIGHTFALL</span>
+
+        </div>
+
+    </section>
+
+    <script src="script.js"></script>
+
+</body>
+</html>
