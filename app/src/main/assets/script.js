@@ -7,7 +7,16 @@
 
 "use strict";
 
+// ==================================================
+// BACKEND CONFIGURATION
+// ==================================================
+
+const JARVIS_API =
+    "https://jarvis-core-7-api.jafarmuhammadlawal312.workers.dev";
+
+// ==================================================
 // SYSTEM CONFIGURATION
+// ==================================================
 
 const JARVIS = {
     name: "JARVIS CORE 7.0",
@@ -21,7 +30,8 @@ const JARVIS = {
     reactor: null,
     rings: [],
     particles: null,
-    animationId: null
+    animationId: null,
+    processing: false
 };
 
 // ==================================================
@@ -61,7 +71,9 @@ function initializeReactor() {
         return;
     }
 
-    const container = document.getElementById("reactor-container");
+    const container = document.getElementById(
+        "reactor-container"
+    );
 
     if (!container) return;
 
@@ -100,9 +112,9 @@ function initializeReactor() {
     JARVIS.renderer.domElement.style.zIndex = "5";
     JARVIS.renderer.domElement.style.pointerEvents = "none";
 
-    container.appendChild(JARVIS.renderer.domElement);
-
-    // Hide CSS placeholder reactor.
+    container.appendChild(
+        JARVIS.renderer.domElement
+    );
 
     container.querySelectorAll(
         ".reactor-ring, .reactor-core, .reactor-glow"
@@ -127,7 +139,10 @@ function initializeReactor() {
 
 function createReactorCore() {
 
-    const geometry = new THREE.IcosahedronGeometry(1.05, 3);
+    const geometry = new THREE.IcosahedronGeometry(
+        1.05,
+        3
+    );
 
     const material = new THREE.MeshPhongMaterial({
         color: 0x00cfff,
@@ -144,8 +159,6 @@ function createReactorCore() {
     );
 
     JARVIS.scene.add(JARVIS.reactor);
-
-    // Inner energy sphere.
 
     const innerGeometry = new THREE.SphereGeometry(
         0.65,
@@ -165,8 +178,6 @@ function createReactorCore() {
     );
 
     JARVIS.reactor.add(innerSphere);
-
-    // Wireframe structure.
 
     const wireGeometry = new THREE.IcosahedronGeometry(
         1.18,
@@ -260,9 +271,14 @@ function createReactorParticles() {
 
     for (let i = 0; i < count; i++) {
 
-        positions[i * 3] = (Math.random() - 0.5) * 7;
-        positions[i * 3 + 1] = (Math.random() - 0.5) * 7;
-        positions[i * 3 + 2] = (Math.random() - 0.5) * 7;
+        positions[i * 3] =
+            (Math.random() - 0.5) * 7;
+
+        positions[i * 3 + 1] =
+            (Math.random() - 0.5) * 7;
+
+        positions[i * 3 + 2] =
+            (Math.random() - 0.5) * 7;
 
     }
 
@@ -324,7 +340,6 @@ function createLighting() {
     JARVIS.scene.add(blueLight);
 
 }
-
 // ==================================================
 // ANIMATION ENGINE
 // ==================================================
@@ -387,6 +402,8 @@ window.addEventListener("resize", () => {
         "reactor-container"
     );
 
+    if (!container) return;
+
     const width = container.clientWidth;
     const height = container.clientHeight;
 
@@ -415,6 +432,7 @@ function initializeCommands() {
     input.addEventListener("keydown", event => {
 
         if (event.key === "Enter") {
+            event.preventDefault();
             sendCommand();
         }
 
@@ -422,33 +440,116 @@ function initializeCommands() {
 
 }
 
-function sendCommand() {
+// ==================================================
+// GROQ AI CONNECTION
+// ==================================================
+
+async function sendCommand() {
 
     const input = document.getElementById(
         "command-input"
     );
 
-    if (!input) return;
+    if (!input || JARVIS.processing) return;
 
     const message = input.value.trim();
 
     if (!message) return;
 
-    addMessage("SIR", message, "user-message");
+    addMessage(
+        "SIR",
+        message,
+        "user-message"
+    );
 
     input.value = "";
 
-    const response =
-        "The JARVIS 7.0 interface is operational. " +
-        "AI backend integration is not connected yet, Sir.";
+    JARVIS.processing = true;
 
-    addMessage(
-        "JARVIS",
-        response,
-        "jarvis-message"
-    );
+    updateText("ai-status", "PROCESSING");
+    updateText("reactor-state", "AI THINKING");
+
+    try {
+
+        const response = await fetch(
+            JARVIS_API + "/api/chat",
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    message: message
+                })
+            }
+        );
+
+        let data;
+
+        try {
+            data = await response.json();
+        } catch {
+            throw new Error("Invalid server response.");
+        }
+
+        if (!response.ok || !data.success) {
+
+            throw new Error(
+                data.details ||
+                data.error ||
+                "AI request failed."
+            );
+
+        }
+
+        if (!data.reply) {
+            throw new Error("JARVIS returned an empty response.");
+        }
+
+        addMessage(
+            "JARVIS",
+            data.reply,
+            "jarvis-message"
+        );
+
+        updateText("ai-status", "ONLINE");
+
+    } catch (error) {
+
+        console.error(
+            "JARVIS AI ERROR:",
+            error
+        );
+
+        addMessage(
+            "JARVIS",
+            "I cannot reach my AI backend right now. Please check your internet connection and try again.",
+            "jarvis-message"
+        );
+
+        updateText(
+            "ai-status",
+            "CONNECTION ERROR"
+        );
+
+    } finally {
+
+        JARVIS.processing = false;
+
+        updateText(
+            "reactor-state",
+            "REACTOR OPERATIONAL"
+        );
+
+    }
 
 }
+
+// ==================================================
+// CHAT MESSAGE DISPLAY
+// ==================================================
 
 function addMessage(sender, message, className) {
 
@@ -490,12 +591,11 @@ function openModule(module) {
 
     addMessage(
         "JARVIS",
-        name + " module is awaiting backend integration, Sir.",
+        name + " module is awaiting backend integration.",
         "jarvis-message"
     );
 
 }
-
 // ==================================================
 // VOICE INTERFACE
 // ==================================================
@@ -545,6 +645,8 @@ function toggleVoice() {
             "command-input"
         );
 
+        if (!input) return;
+
         input.value = transcript;
 
         sendCommand();
@@ -592,7 +694,9 @@ function updateNetworkStatus() {
 
         updateText(
             "network-status",
-            navigator.onLine ? "CONNECTED" : "OFFLINE"
+            navigator.onLine
+                ? "CONNECTED"
+                : "OFFLINE"
         );
 
     };
@@ -620,4 +724,5 @@ function updateText(id, value) {
 
 // ==================================================
 // END OF JARVIS CORE 7.0 ENGINE
+// PROJECT NIGHTFALL
 // ==================================================
