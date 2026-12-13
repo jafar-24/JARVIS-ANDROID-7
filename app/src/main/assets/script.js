@@ -31,7 +31,8 @@ const JARVIS = {
     rings: [],
     particles: null,
     animationId: null,
-    processing: false
+    processing: false,
+    audio: null
 };
 
 // ==================================================
@@ -516,6 +517,9 @@ async function sendCommand() {
 
         updateText("ai-status", "ONLINE");
 
+        // FISH AUDIO SPEECH GENERATION
+        await speakWithFishAudio(data.reply);
+
     } catch (error) {
 
         console.error(
@@ -597,7 +601,120 @@ function openModule(module) {
 
 }
 // ==================================================
-// VOICE INTERFACE
+// FISH AUDIO VOICE ENGINE
+// ==================================================
+
+async function speakWithFishAudio(text) {
+
+    if (!text || !text.trim()) return;
+
+    let audioUrl = null;
+
+    try {
+
+        updateText("voice-status", "GENERATING VOICE");
+
+        const response = await fetch(
+            JARVIS_API + "/api/voice",
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    text: text.trim()
+                })
+            }
+        );
+
+        if (!response.ok) {
+
+            let errorMessage = "Fish Audio request failed.";
+
+            try {
+                const errorData = await response.json();
+
+                errorMessage =
+                    errorData.details ||
+                    errorData.error ||
+                    errorMessage;
+
+            } catch {
+                // Keep default error message.
+            }
+
+            throw new Error(errorMessage);
+
+        }
+
+        const audioBlob = await response.blob();
+
+        if (!audioBlob.size) {
+            throw new Error("Fish Audio returned empty audio.");
+        }
+
+        audioUrl = URL.createObjectURL(audioBlob);
+
+        if (JARVIS.audio) {
+            JARVIS.audio.pause();
+            JARVIS.audio = null;
+        }
+
+        const audio = new Audio(audioUrl);
+
+        JARVIS.audio = audio;
+
+        audio.onplay = () => {
+
+            updateText("voice-status", "SPEAKING");
+            updateText("reactor-state", "VOICE ACTIVE");
+
+        };
+
+        audio.onended = () => {
+
+            URL.revokeObjectURL(audioUrl);
+
+            JARVIS.audio = null;
+
+            updateText("voice-status", "STANDBY");
+            updateText("reactor-state", "REACTOR OPERATIONAL");
+
+        };
+
+        audio.onerror = () => {
+
+            URL.revokeObjectURL(audioUrl);
+
+            JARVIS.audio = null;
+
+            updateText("voice-status", "VOICE ERROR");
+
+        };
+
+        await audio.play();
+
+    } catch (error) {
+
+        console.error(
+            "FISH AUDIO ERROR:",
+            error
+        );
+
+        if (audioUrl && !JARVIS.audio) {
+            URL.revokeObjectURL(audioUrl);
+        }
+
+        updateText("voice-status", "VOICE UNAVAILABLE");
+
+    }
+
+}
+
+// ==================================================
+// VOICE INTERFACE - SPEECH RECOGNITION
 // ==================================================
 
 function toggleVoice() {
