@@ -1,7 +1,7 @@
 // ==================================================
 // JARVIS CORE 7.0
 // PROJECT NIGHTFALL
-// ADVANCED VOICE ENGINE
+// ADVANCED CONVERSATION & VOICE ENGINE
 // Creator: Jafar Muhammad Lawal
 // ==================================================
 
@@ -19,13 +19,17 @@ const JARVIS_API =
 // ==================================================
 
 const JARVIS = {
+
     name: "JARVIS CORE 7.0",
     version: "7.0",
     creator: "Jafar Muhammad Lawal",
 
     initialized: false,
+
     voiceActive: false,
     voiceRequested: false,
+    speaking: false,
+    recognitionStarting: false,
 
     recognition: null,
     recognitionTimer: null,
@@ -44,17 +48,17 @@ const JARVIS = {
     audioContext: null,
     audioSource: null,
     audioUnlocked: false
+
 };
 
 // ==================================================
-// INITIALIZATION
+// SYSTEM INITIALIZATION
 // ==================================================
 
 document.addEventListener("DOMContentLoaded", () => {
 
     initializeSystem();
     initializeReactor();
-    initializeParticles();
     initializeCommands();
     updateNetworkStatus();
 
@@ -69,19 +73,22 @@ function initializeSystem() {
     updateText("ai-status", "READY");
     updateText("voice-status", "STANDBY");
 
-    console.log("JARVIS CORE 7.0 initialized.");
+    console.log("JARVIS CORE 7.0 ONLINE");
 
 }
 
 // ==================================================
-// THREE.JS 3D REACTOR
+// THREE.JS REACTOR ENGINE
 // ==================================================
 
 function initializeReactor() {
 
     if (typeof THREE === "undefined") {
+
         console.error("Three.js failed to load.");
+
         return;
+
     }
 
     const container = document.getElementById(
@@ -107,9 +114,11 @@ function initializeReactor() {
     JARVIS.camera.position.z = 7;
 
     JARVIS.renderer = new THREE.WebGLRenderer({
+
         alpha: true,
         antialias: true,
         powerPreference: "high-performance"
+
     });
 
     JARVIS.renderer.setPixelRatio(
@@ -132,15 +141,15 @@ function initializeReactor() {
     container.querySelectorAll(
         ".reactor-ring, .reactor-core, .reactor-glow"
     ).forEach(element => {
+
         element.style.display = "none";
+
     });
 
     createReactorCore();
     createReactorRings();
     createReactorParticles();
     createLighting();
-
-    JARVIS.initialized = true;
 
     animateReactor();
 
@@ -158,12 +167,13 @@ function createReactorCore() {
     );
 
     const material = new THREE.MeshPhongMaterial({
+
         color: 0x00cfff,
         emissive: 0x003f88,
         shininess: 100,
         transparent: true,
-        opacity: 0.95,
-        wireframe: false
+        opacity: 0.95
+
     });
 
     JARVIS.reactor = new THREE.Mesh(
@@ -180,9 +190,11 @@ function createReactorCore() {
     );
 
     const innerMaterial = new THREE.MeshBasicMaterial({
+
         color: 0x8ffaff,
         transparent: true,
         opacity: 0.65
+
     });
 
     const innerSphere = new THREE.Mesh(
@@ -198,10 +210,12 @@ function createReactorCore() {
     );
 
     const wireMaterial = new THREE.MeshBasicMaterial({
+
         color: 0x00eaff,
         wireframe: true,
         transparent: true,
         opacity: 0.45
+
     });
 
     const wireframe = new THREE.Mesh(
@@ -214,33 +228,37 @@ function createReactorCore() {
 }
 
 // ==================================================
-// ROTATING 3D RINGS
+// REACTOR RINGS
 // ==================================================
 
 function createReactorRings() {
 
-    const ringConfigurations = [
+    const configurations = [
+
         {
             radius: 1.55,
             tube: 0.025,
             color: 0x00eaff,
             rotation: [1.1, 0.2, 0]
         },
+
         {
             radius: 1.85,
             tube: 0.018,
             color: 0x087bff,
             rotation: [0.3, 1.1, 0.4]
         },
+
         {
             radius: 2.15,
             tube: 0.015,
             color: 0xffffff,
             rotation: [1.5, 0.4, 0.8]
         }
+
     ];
 
-    ringConfigurations.forEach(configuration => {
+    configurations.forEach(configuration => {
 
         const geometry = new THREE.TorusGeometry(
             configuration.radius,
@@ -250,9 +268,11 @@ function createReactorRings() {
         );
 
         const material = new THREE.MeshBasicMaterial({
+
             color: configuration.color,
             transparent: true,
             opacity: 0.85
+
         });
 
         const ring = new THREE.Mesh(
@@ -273,7 +293,7 @@ function createReactorRings() {
 }
 
 // ==================================================
-// ENERGY PARTICLES
+// REACTOR PARTICLES
 // ==================================================
 
 function createReactorParticles() {
@@ -303,11 +323,13 @@ function createReactorParticles() {
     );
 
     const material = new THREE.PointsMaterial({
+
         color: 0x00eaff,
         size: 0.025,
         transparent: true,
         opacity: 0.8,
         sizeAttenuation: true
+
     });
 
     JARVIS.particles = new THREE.Points(
@@ -320,7 +342,7 @@ function createReactorParticles() {
 }
 
 // ==================================================
-// LIGHTING ENGINE
+// LIGHTING
 // ==================================================
 
 function createLighting() {
@@ -355,7 +377,7 @@ function createLighting() {
 }
 
 // ==================================================
-// ANIMATION ENGINE
+// ANIMATION
 // ==================================================
 
 function animateReactor() {
@@ -373,7 +395,8 @@ function animateReactor() {
         JARVIS.reactor.rotation.y = time * 0.45;
         JARVIS.reactor.rotation.x = time * 0.25;
 
-        const pulse = 1 + Math.sin(time * 2) * 0.035;
+        const pulse =
+            1 + Math.sin(time * 2) * 0.035;
 
         JARVIS.reactor.scale.set(
             pulse,
@@ -445,8 +468,11 @@ function initializeCommands() {
     input.addEventListener("keydown", event => {
 
         if (event.key === "Enter") {
+
             event.preventDefault();
+
             sendCommand();
+
         }
 
     });
@@ -454,7 +480,7 @@ function initializeCommands() {
 }
 
 // ==================================================
-// GROQ AI CONNECTION
+// GROQ AI CONVERSATION ENGINE
 // ==================================================
 
 async function sendCommand() {
@@ -469,7 +495,11 @@ async function sendCommand() {
 
     if (!message) return;
 
-    addMessage("SIR", message, "user-message");
+    addMessage(
+        "SIR",
+        message,
+        "user-message"
+    );
 
     input.value = "";
 
@@ -483,30 +513,38 @@ async function sendCommand() {
         const response = await fetch(
             JARVIS_API + "/api/chat",
             {
+
                 method: "POST",
+
                 headers: {
                     "Content-Type": "application/json"
                 },
+
                 body: JSON.stringify({
                     message: message
                 })
+
             }
         );
 
         const data = await response.json();
 
         if (!response.ok || !data.success) {
+
             throw new Error(
                 data.details ||
                 data.error ||
                 "AI request failed."
             );
+
         }
 
-        if (!data.reply) {
+        if (!data.reply || !data.reply.trim()) {
+
             throw new Error(
                 "JARVIS returned an empty response."
             );
+
         }
 
         addMessage(
@@ -517,7 +555,13 @@ async function sendCommand() {
 
         updateText("ai-status", "ONLINE");
 
-        await speakWithFishAudio(data.reply);
+        // Only speak automatically when voice mode is active.
+
+        if (JARVIS.voiceRequested) {
+
+            await speakWithFishAudio(data.reply);
+
+        }
 
     } catch (error) {
 
@@ -525,11 +569,14 @@ async function sendCommand() {
 
         addMessage(
             "JARVIS",
-            "I cannot reach my AI backend right now. Please check your internet connection and try again.",
+            "I'm having trouble connecting to my AI service. Please try again.",
             "jarvis-message"
         );
 
-        updateText("ai-status", "CONNECTION ERROR");
+        updateText(
+            "ai-status",
+            "CONNECTION ERROR"
+        );
 
     } finally {
 
@@ -540,8 +587,12 @@ async function sendCommand() {
             "REACTOR OPERATIONAL"
         );
 
+        // Listening resumes only after speech has finished.
+
         if (JARVIS.voiceRequested) {
+
             scheduleVoiceRecognition();
+
         }
 
     }
@@ -549,7 +600,7 @@ async function sendCommand() {
 }
 
 // ==================================================
-// CHAT MESSAGE DISPLAY
+// CHAT DISPLAY
 // ==================================================
 
 function addMessage(sender, message, className) {
@@ -564,7 +615,8 @@ function addMessage(sender, message, className) {
 
     element.className = className || "";
 
-    element.textContent = sender + ": " + message;
+    element.textContent =
+        sender + ": " + message;
 
     conversation.appendChild(element);
 
@@ -580,10 +632,12 @@ function addMessage(sender, message, className) {
 function openModule(module) {
 
     const modules = {
+
         memory: "Memory System",
         vision: "Vision Intelligence",
         tasks: "Autonomous Operations",
         security: "Cybersecurity Intelligence"
+
     };
 
     const name = modules[module];
@@ -599,29 +653,36 @@ function openModule(module) {
 }
 
 // ==================================================
-// FISH AUDIO SPEECH GENERATION
+// FISH AUDIO SPEECH ENGINE
 // ==================================================
 
 async function speakWithFishAudio(text) {
 
     if (!text || !text.trim()) return false;
 
-    let audioUrl = null;
+    let source = null;
 
     try {
 
-        updateText("voice-status", "GENERATING VOICE");
+        updateText(
+            "voice-status",
+            "GENERATING VOICE"
+        );
 
         const response = await fetch(
             JARVIS_API + "/api/voice",
             {
+
                 method: "POST",
+
                 headers: {
                     "Content-Type": "application/json"
                 },
+
                 body: JSON.stringify({
                     text: text.trim()
                 })
+
             }
         );
 
@@ -633,7 +694,7 @@ async function speakWithFishAudio(text) {
                 "Fish Audio HTTP " +
                 response.status +
                 ": " +
-                errorText.substring(0, 250)
+                errorText.substring(0, 200)
             );
 
         }
@@ -641,88 +702,112 @@ async function speakWithFishAudio(text) {
         const audioBlob = await response.blob();
 
         if (!audioBlob.size) {
-            throw new Error("Fish Audio returned empty audio.");
+
+            throw new Error(
+                "Fish Audio returned empty audio."
+            );
+
         }
+
+        if (
+            !JARVIS.audioUnlocked ||
+            !JARVIS.audioContext
+        ) {
+
+            throw new Error(
+                "Audio is locked. Tap the voice button first."
+            );
+
+        }
+
+        const context = JARVIS.audioContext;
+
+        if (context.state === "suspended") {
+
+            await context.resume();
+
+        }
+
+        if (context.state !== "running") {
+
+            throw new Error(
+                "Audio engine is not running."
+            );
+
+        }
+
+        const audioData = await audioBlob.arrayBuffer();
+
+        const audioBuffer = await context.decodeAudioData(
+            audioData
+        );
+
+        // Stop previous playback if necessary.
 
         if (JARVIS.audio) {
 
-            JARVIS.audio.pause();
-
-            JARVIS.audio.src = "";
+            try {
+                JARVIS.audio.stop();
+            } catch (error) {}
 
             JARVIS.audio = null;
 
         }
 
-        audioUrl = URL.createObjectURL(audioBlob);
+        source = context.createBufferSource();
 
-        const audio = new Audio();
+        source.buffer = audioBuffer;
 
-        audio.preload = "auto";
+        source.connect(context.destination);
 
-        audio.src = audioUrl;
+        JARVIS.audio = source;
 
-        JARVIS.audio = audio;
+        JARVIS.speaking = true;
 
-        audio.onplay = () => {
+        updateText("voice-status", "SPEAKING");
+        updateText("reactor-state", "VOICE ACTIVE");
 
-            updateText("voice-status", "SPEAKING");
-            updateText("reactor-state", "VOICE ACTIVE");
+        // Wait for the actual audio playback to finish.
 
-        };
+        await new Promise((resolve, reject) => {
 
-        audio.onended = () => {
+            source.onended = () => {
 
-            if (audioUrl) {
-                URL.revokeObjectURL(audioUrl);
-                audioUrl = null;
+                if (JARVIS.audio === source) {
+
+                    JARVIS.audio = null;
+
+                }
+
+                JARVIS.speaking = false;
+
+                updateText(
+                    "voice-status",
+                    "STANDBY"
+                );
+
+                updateText(
+                    "reactor-state",
+                    "REACTOR OPERATIONAL"
+                );
+
+                resolve();
+
+            };
+
+            try {
+
+                source.start(0);
+
+            } catch (error) {
+
+                JARVIS.speaking = false;
+
+                reject(error);
+
             }
 
-            if (JARVIS.audio === audio) {
-                JARVIS.audio = null;
-            }
-
-            updateText("voice-status", "STANDBY");
-
-            updateText(
-                "reactor-state",
-                "REACTOR OPERATIONAL"
-            );
-
-        };
-
-        audio.onerror = () => {
-
-            console.error(
-                "Audio element playback error:",
-                audio.error
-            );
-
-            if (audioUrl) {
-                URL.revokeObjectURL(audioUrl);
-                audioUrl = null;
-            }
-
-            if (JARVIS.audio === audio) {
-                JARVIS.audio = null;
-            }
-
-            updateText(
-                "voice-status",
-                "AUDIO PLAYBACK ERROR"
-            );
-
-        };
-
-        if (!JARVIS.audioUnlocked) {
-
-            throw new Error(
-                "Audio playback has not been unlocked. Tap the voice button first."
-            );
-
-        }
-
-        await audio.play();
+        });
 
         return true;
 
@@ -730,11 +815,22 @@ async function speakWithFishAudio(text) {
 
         console.error("FISH AUDIO ERROR:", error);
 
-        if (audioUrl) {
-            URL.revokeObjectURL(audioUrl);
+        JARVIS.speaking = false;
+
+        if (source) {
+
+            try {
+                source.stop();
+            } catch (stopError) {}
+
         }
 
-        updateText("voice-status", "VOICE UNAVAILABLE");
+        JARVIS.audio = null;
+
+        updateText(
+            "voice-status",
+            "VOICE UNAVAILABLE"
+        );
 
         addMessage(
             "VOICE DIAGNOSTIC",
@@ -749,7 +845,7 @@ async function speakWithFishAudio(text) {
 }
 
 // ==================================================
-// AUDIO PLAYBACK UNLOCK
+// AUDIO UNLOCK
 // ==================================================
 
 async function unlockJarvisAudio() {
@@ -762,9 +858,9 @@ async function unlockJarvisAudio() {
 
         if (!AudioContextClass) {
 
-            JARVIS.audioUnlocked = true;
-
-            return true;
+            throw new Error(
+                "Web Audio is not supported."
+            );
 
         }
 
@@ -793,200 +889,44 @@ async function unlockJarvisAudio() {
             error
         );
 
+        JARVIS.audioUnlocked = false;
+
         return false;
 
     }
 
 }
-
 // ==================================================
 // ANDROID NATIVE VOICE BRIDGE
 // ==================================================
 
 function startAndroidVoice() {
 
+    if (!JARVIS.voiceRequested) return false;
+
+    if (JARVIS.processing || JARVIS.speaking) {
+        return false;
+    }
+
+    if (
+        JARVIS.voiceActive ||
+        JARVIS.recognitionStarting
+    ) {
+        return false;
+    }
+
     if (
         !window.AndroidVoice ||
         typeof window.AndroidVoice.startListening !== "function"
     ) {
-
-        addMessage(
-            "JARVIS",
-            "Android voice bridge is unavailable. Check the installed Android app version.",
-            "jarvis-message"
-        );
 
         updateText(
             "voice-status",
             "VOICE BRIDGE UNAVAILABLE"
         );
 
-        return false;
-
-    }
-
-    try {
-
-        window.AndroidVoice.startListening();
-
-        return true;
-
-    } catch (error) {
-
         console.error(
-            "ANDROID VOICE START ERROR:",
-            error
-        );
-
-        updateText(
-            "voice-status",
-            "MICROPHONE ERROR"
-        );
-
-        return false;
-
-    }
-
-}
-
-// ==================================================
-// ANDROID SPEECH CALLBACKS
-// ==================================================
-
-window.onNativeSpeechResult = function(transcript) {
-
-    if (!transcript || !transcript.trim()) return;
-
-    const input = document.getElementById(
-        "command-input"
-    );
-
-    if (!input) return;
-
-    input.value = transcript.trim();
-
-    updateText(
-        "voice-status",
-        "PROCESSING"
-    );
-
-    sendCommand();
-
-};
-
-window.onNativeSpeechError = function(message) {
-
-    console.error(
-        "ANDROID SPEECH ERROR:",
-        message
-    );
-
-    JARVIS.voiceActive = false;
-
-    updateText(
-        "voice-status",
-        "VOICE ERROR"
-    );
-
-    addMessage(
-        "VOICE DIAGNOSTIC",
-        message,
-        "jarvis-message"
-    );
-
-};
-
-window.onNativeSpeechStatus = function(status) {
-
-    updateText(
-        "voice-status",
-        status
-    );
-
-    JARVIS.voiceActive =
-        status === "LISTENING";
-
-};
-// ==================================================
-// JARVIS CORE 7.0
-// ADVANCED VOICE CONTROL
-// PART 3 OF 3
-// ==================================================
-
-// ==================================================
-// VOICE ACTIVATION
-// ==================================================
-
-function toggleVoice() {
-
-    if (JARVIS.voiceRequested) {
-
-        stopVoiceRecognition();
-
-        addMessage(
-            "JARVIS",
-            "Voice recognition deactivated.",
-            "jarvis-message"
-        );
-
-        return;
-    }
-
-    // Unlock audio directly from the user's tap.
-    unlockJarvisAudio();
-
-    JARVIS.voiceRequested = true;
-
-    updateText(
-        "voice-status",
-        "ACTIVATING VOICE"
-    );
-
-    updateText(
-        "reactor-state",
-        "VOICE INITIALIZING"
-    );
-
-    addMessage(
-        "JARVIS",
-        "Voice recognition activated. Listening is starting.",
-        "jarvis-message"
-    );
-
-    if (!startAndroidVoice()) {
-
-        JARVIS.voiceRequested = false;
-
-        updateText(
-            "voice-status",
-            "VOICE UNAVAILABLE"
-        );
-
-    }
-
-}
-
-// ==================================================
-// START ANDROID NATIVE RECOGNITION
-// ==================================================
-
-function startAndroidVoice() {
-
-    if (!JARVIS.voiceRequested) return false;
-
-    if (JARVIS.processing) return false;
-
-    if (JARVIS.voiceActive) return false;
-
-    if (
-        !window.AndroidVoice ||
-        typeof window.AndroidVoice.startListening !== "function"
-    ) {
-
-        addMessage(
-            "JARVIS",
-            "Android voice service is unavailable.",
-            "jarvis-message"
+            "AndroidVoice bridge unavailable."
         );
 
         return false;
@@ -995,11 +935,15 @@ function startAndroidVoice() {
 
     try {
 
+        JARVIS.recognitionStarting = true;
+
         window.AndroidVoice.startListening();
 
         return true;
 
     } catch (error) {
+
+        JARVIS.recognitionStarting = false;
 
         console.error(
             "ANDROID VOICE ERROR:",
@@ -1025,11 +969,16 @@ window.onNativeSpeechResult = function(transcript) {
 
     JARVIS.voiceActive = false;
 
+    JARVIS.recognitionStarting = false;
+
+    if (!JARVIS.voiceRequested) return;
+
     if (!transcript || !transcript.trim()) {
 
         scheduleVoiceRecognition();
 
         return;
+
     }
 
     const input = document.getElementById(
@@ -1055,13 +1004,30 @@ window.onNativeSpeechResult = function(transcript) {
 
 window.onNativeSpeechStatus = function(status) {
 
+    const normalized = String(status).toUpperCase();
+
     updateText(
         "voice-status",
-        status
+        normalized
     );
 
-    JARVIS.voiceActive =
-        status === "LISTENING";
+    if (normalized.includes("LISTEN")) {
+
+        JARVIS.voiceActive = true;
+
+        JARVIS.recognitionStarting = false;
+
+    } else if (
+        normalized.includes("ERROR") ||
+        normalized.includes("STOP") ||
+        normalized.includes("END")
+    ) {
+
+        JARVIS.voiceActive = false;
+
+        JARVIS.recognitionStarting = false;
+
+    }
 
 };
 
@@ -1078,20 +1044,12 @@ window.onNativeSpeechError = function(message) {
 
     JARVIS.voiceActive = false;
 
-    updateText(
-        "voice-status",
-        "VOICE ERROR"
-    );
-
-    addMessage(
-        "VOICE DIAGNOSTIC",
-        message,
-        "jarvis-message"
-    );
+    JARVIS.recognitionStarting = false;
 
     const errorText = String(message).toLowerCase();
 
-    // Android error 9 means insufficient microphone permission.
+    // Permission errors should not be retried automatically.
+
     if (
         errorText.includes("permission") ||
         errorText.includes("not granted") ||
@@ -1101,13 +1059,29 @@ window.onNativeSpeechError = function(message) {
 
         JARVIS.voiceRequested = false;
 
+        clearTimeout(JARVIS.recognitionTimer);
+
         updateText(
             "voice-status",
             "MICROPHONE PERMISSION REQUIRED"
         );
 
+        addMessage(
+            "VOICE DIAGNOSTIC",
+            message,
+            "jarvis-message"
+        );
+
         return;
+
     }
+
+    // Retry temporary recognition failures.
+
+    updateText(
+        "voice-status",
+        "RETRYING LISTENING"
+    );
 
     scheduleVoiceRecognition();
 
@@ -1127,21 +1101,77 @@ function scheduleVoiceRecognition() {
 
     if (JARVIS.processing) return;
 
+    if (JARVIS.speaking) return;
+
     if (JARVIS.voiceActive) return;
+
+    if (JARVIS.recognitionStarting) return;
 
     JARVIS.recognitionTimer = setTimeout(() => {
 
         if (
             JARVIS.voiceRequested &&
             !JARVIS.processing &&
-            !JARVIS.voiceActive
+            !JARVIS.speaking &&
+            !JARVIS.voiceActive &&
+            !JARVIS.recognitionStarting
         ) {
 
             startAndroidVoice();
 
         }
 
-    }, 1200);
+    }, 800);
+
+}
+
+// ==================================================
+// VOICE ACTIVATION
+// ==================================================
+
+function toggleVoice() {
+
+    if (JARVIS.voiceRequested) {
+
+        stopVoiceRecognition();
+
+        addMessage(
+            "JARVIS",
+            "Voice recognition deactivated.",
+            "jarvis-message"
+        );
+
+        return;
+
+    }
+
+    // Unlock audio from the user's button tap.
+
+    unlockJarvisAudio();
+
+    JARVIS.voiceRequested = true;
+
+    JARVIS.voiceActive = false;
+
+    JARVIS.recognitionStarting = false;
+
+    updateText(
+        "voice-status",
+        "ACTIVATING VOICE"
+    );
+
+    updateText(
+        "reactor-state",
+        "VOICE INITIALIZING"
+    );
+
+    addMessage(
+        "JARVIS",
+        "I'm listening, Sir.",
+        "jarvis-message"
+    );
+
+    startAndroidVoice();
 
 }
 
@@ -1154,6 +1184,8 @@ function stopVoiceRecognition() {
     JARVIS.voiceRequested = false;
 
     JARVIS.voiceActive = false;
+
+    JARVIS.recognitionStarting = false;
 
     clearTimeout(
         JARVIS.recognitionTimer
@@ -1192,238 +1224,6 @@ function stopVoiceRecognition() {
 }
 
 // ==================================================
-// FISH AUDIO - WEB AUDIO PLAYBACK
-// ==================================================
-
-async function speakWithFishAudio(text) {
-
-    if (!text || !text.trim()) return false;
-
-    let source = null;
-
-    try {
-
-        updateText(
-            "voice-status",
-            "GENERATING VOICE"
-        );
-
-        const response = await fetch(
-            JARVIS_API + "/api/voice",
-            {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    text: text.trim()
-                })
-            }
-        );
-
-        if (!response.ok) {
-
-            const errorText = await response.text();
-
-            throw new Error(
-                "Fish Audio HTTP " +
-                response.status +
-                ": " +
-                errorText.substring(0, 250)
-            );
-
-        }
-
-        const audioBlob = await response.blob();
-
-        if (!audioBlob.size) {
-
-            throw new Error(
-                "Fish Audio returned empty audio."
-            );
-
-        }
-
-        if (!JARVIS.audioUnlocked || !JARVIS.audioContext) {
-
-            throw new Error(
-                "Audio is locked. Tap the voice button to activate audio."
-            );
-
-        }
-
-        const context = JARVIS.audioContext;
-
-        if (context.state === "suspended") {
-
-            await context.resume();
-
-        }
-
-        if (context.state !== "running") {
-
-            throw new Error(
-                "Audio engine is not running."
-            );
-
-        }
-
-        // Stop previous speech.
-        if (JARVIS.audio) {
-
-            try {
-                JARVIS.audio.stop();
-            } catch (error) {
-                // Previous audio may already have ended.
-            }
-
-            JARVIS.audio = null;
-
-        }
-
-        // Decode Fish Audio MP3.
-        const audioData = await audioBlob.arrayBuffer();
-
-        const audioBuffer = await context.decodeAudioData(
-            audioData
-        );
-
-        source = context.createBufferSource();
-
-        source.buffer = audioBuffer;
-
-        source.connect(
-            context.destination
-        );
-
-        JARVIS.audio = source;
-
-        source.onended = () => {
-
-            if (JARVIS.audio === source) {
-
-                JARVIS.audio = null;
-
-                updateText(
-                    "voice-status",
-                    "STANDBY"
-                );
-
-                updateText(
-                    "reactor-state",
-                    "REACTOR OPERATIONAL"
-                );
-
-            }
-
-        };
-
-        updateText(
-            "voice-status",
-            "SPEAKING"
-        );
-
-        updateText(
-            "reactor-state",
-            "VOICE ACTIVE"
-        );
-
-        source.start(0);
-
-        return true;
-
-    } catch (error) {
-
-        console.error(
-            "FISH AUDIO ERROR:",
-            error
-        );
-
-        if (source) {
-
-            try {
-                source.stop();
-            } catch (stopError) {
-                // Ignore cleanup errors.
-            }
-
-        }
-
-        JARVIS.audio = null;
-
-        updateText(
-            "voice-status",
-            "VOICE UNAVAILABLE"
-        );
-
-        addMessage(
-            "VOICE DIAGNOSTIC",
-            error.message || "Unknown audio error.",
-            "jarvis-message"
-        );
-
-        return false;
-
-    }
-
-}
-
-// ==================================================
-// AUDIO ENGINE INITIALIZATION
-// ==================================================
-
-async function unlockJarvisAudio() {
-
-    try {
-
-        const AudioContextClass =
-            window.AudioContext ||
-            window.webkitAudioContext;
-
-        if (!AudioContextClass) {
-
-            throw new Error(
-                "Web Audio is not supported."
-            );
-
-        }
-
-        if (!JARVIS.audioContext) {
-
-            JARVIS.audioContext =
-                new AudioContextClass();
-
-        }
-
-        if (
-            JARVIS.audioContext.state === "suspended"
-        ) {
-
-            await JARVIS.audioContext.resume();
-
-        }
-
-        JARVIS.audioUnlocked =
-            JARVIS.audioContext.state === "running";
-
-        return JARVIS.audioUnlocked;
-
-    } catch (error) {
-
-        console.error(
-            "AUDIO INITIALIZATION ERROR:",
-            error
-        );
-
-        JARVIS.audioUnlocked = false;
-
-        return false;
-
-    }
-
-}
-
-// ==================================================
 // NETWORK STATUS
 // ==================================================
 
@@ -1442,15 +1242,9 @@ function updateNetworkStatus() {
 
     update();
 
-    window.addEventListener(
-        "online",
-        update
-    );
+    window.addEventListener("online", update);
 
-    window.addEventListener(
-        "offline",
-        update
-    );
+    window.addEventListener("offline", update);
 
 }
 
@@ -1480,13 +1274,13 @@ window.addEventListener("beforeunload", () => {
         JARVIS.recognitionTimer
     );
 
+    JARVIS.voiceRequested = false;
+
     if (JARVIS.audio) {
 
         try {
             JARVIS.audio.stop();
-        } catch (error) {
-            // Audio may already have ended.
-        }
+        } catch (error) {}
 
     }
 
@@ -1501,5 +1295,5 @@ window.addEventListener("beforeunload", () => {
 // ==================================================
 // JARVIS CORE 7.0
 // PROJECT NIGHTFALL
-// END OF SYSTEM
+// SYSTEM COMPLETE
 // ==================================================
