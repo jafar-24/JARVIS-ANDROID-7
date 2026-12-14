@@ -47,7 +47,11 @@ const JARVIS = {
     audio: null,
     audioContext: null,
     audioSource: null,
-    audioUnlocked: false
+    audioUnlocked: false,
+
+    audioElement: null,
+    audioMediaNode: null,
+    audioObjectUrl: null
 
 };
 
@@ -86,7 +90,6 @@ function initializeReactor() {
     if (typeof THREE === "undefined") {
 
         console.error("Three.js failed to load.");
-
         return;
 
     }
@@ -539,7 +542,10 @@ async function sendCommand() {
 
         }
 
-        if (!data.reply || !data.reply.trim()) {
+        if (
+            !data.reply ||
+            !data.reply.trim()
+        ) {
 
             throw new Error(
                 "JARVIS returned an empty response."
@@ -554,8 +560,6 @@ async function sendCommand() {
         );
 
         updateText("ai-status", "ONLINE");
-
-        // Only speak automatically when voice mode is active.
 
         if (JARVIS.voiceRequested) {
 
@@ -586,8 +590,6 @@ async function sendCommand() {
             "reactor-state",
             "REACTOR OPERATIONAL"
         );
-
-        // Listening resumes only after speech has finished.
 
         if (JARVIS.voiceRequested) {
 
@@ -653,7 +655,7 @@ function openModule(module) {
 }
 
 // ==================================================
-// FISH AUDIO SPEECH ENGINE
+// FISH AUDIO PROGRESSIVE SPEECH ENGINE
 // ==================================================
 
 async function speakWithFishAudio(text) {
@@ -661,13 +663,46 @@ async function speakWithFishAudio(text) {
     if (!text || !text.trim()) return false;
 
     let source = null;
+    let reader = null;
+    let mediaSource = null;
 
     try {
+
+        if (
+            !JARVIS.audioUnlocked ||
+            !JARVIS.audioContext
+        ) {
+
+            throw new Error(
+                "Audio is locked. Activate voice mode first."
+            );
+
+        }
+
+        const context = JARVIS.audioContext;
+
+        if (context.state === "suspended") {
+
+            await context.resume();
+
+        }
+
+        if (context.state !== "running") {
+
+            throw new Error(
+                "Audio engine is unavailable."
+            );
+
+        }
 
         updateText(
             "voice-status",
             "GENERATING VOICE"
         );
+
+        // ------------------------------------------
+        // REQUEST FISH AUDIO
+        // ------------------------------------------
 
         const response = await fetch(
             JARVIS_API + "/api/voice",
@@ -699,6 +734,269 @@ async function speakWithFishAudio(text) {
 
         }
 
+        if (!response.body) {
+
+            throw new Error(
+                "Audio stream unavailable."
+            );
+
+        }
+
+        // ------------------------------------------
+        // CHECK STREAMING SUPPORT
+        // ------------------------------------------
+
+        const canStream =
+            window.MediaSource &&
+            typeof MediaSource.isTypeSupported === "function" &&
+            MediaSource.isTypeSupported("audio/mpeg") &&
+            typeof response.body.getReader === "function";
+
+        // ------------------------------------------
+        // PROGRESSIVE STREAMING PLAYBACK
+        // ------------------------------------------
+
+        if (canStream) {
+
+            let audio = JARVIS.audioElement;
+
+            if (!audio) {
+
+                audio = document.createElement("audio");
+
+                audio.preload = "auto";
+                audio.playsInline = true;
+
+                JARVIS.audioElement = audio;
+
+                JARVIS.audioMediaNode =
+                    context.createMediaElementSource(audio);
+
+                JARVIS.audioMediaNode.connect(
+                    context.destination
+                );
+
+            }
+
+            audio.pause();
+
+            audio.removeAttribute("src");
+            audio.load();
+
+            mediaSource = new MediaSource();
+
+            const objectUrl = URL.createObjectURL(
+                mediaSource
+            );
+
+            JARVIS.audioObjectUrl = objectUrl;
+
+            const sourceOpen = new Promise(
+                (resolve, reject) => {
+
+                    mediaSource.addEventListener(
+                        "sourceopen",
+                        resolve,
+                        { once: true }
+                    );
+
+                    mediaSource.addEventListener(
+                        "error",
+                        () => reject(
+                            new Error(
+                                "Audio stream initialization failed."
+                            )
+                        ),
+                        { once: true }
+                    );
+
+                }
+            );
+
+            audio.src = objectUrl;
+
+            await sourceOpen;
+
+            const buffer = mediaSource.addSourceBuffer(
+                "audio/mpeg"
+            );
+
+            // --------------------------------------
+            // APPEND AUDIO CHUNKS
+            // --------------------------------------
+
+            const appendChunk = chunk => {
+
+                return new Promise((resolve, reject) => {
+
+                    const cleanup = () => {
+
+                        buffer.removeEventListener(
+                            "updateend",
+                            onUpdate
+                        );
+
+                        buffer.removeEventListener(
+                            "error",
+                            onError
+                        );
+
+                    };
+
+                    const onUpdate = () => {
+
+                        cleanup();
+                        resolve();
+
+                    };
+
+                    const onError = () => {
+
+                        cleanup();
+
+                        reject(
+                            new Error(
+                                "Audio decoding failed."
+                            )
+                        );
+
+                    };
+
+                    buffer.addEventListener(
+                        "updateend",
+                        onUpdate
+                    );
+
+                    buffer.addEventListener(
+                        "error",
+                        onError
+                    );
+
+                    try {
+
+                        buffer.appendBuffer(chunk);
+
+                    } catch (error) {
+
+                        cleanup();
+                        reject(error);
+
+                    }
+
+                });
+
+            };
+
+            // --------------------------------------
+            // PLAYBACK COMPLETION
+            // --------------------------------------
+
+            const playbackFinished = new Promise(
+                (resolve, reject) => {
+
+                    audio.addEventListener(
+                        "ended",
+                        resolve,
+                        { once: true }
+                    );
+
+                    audio.addEventListener(
+                        "error",
+                        () => reject(
+                            new Error(
+                                "Audio playback failed."
+                            )
+                        ),
+                        { once: true }
+                    );
+
+                }
+            );
+
+            // --------------------------------------
+            // RECEIVE STREAM
+            // --------------------------------------
+
+            reader = response.body.getReader();
+
+            let playbackStarted = false;
+
+            JARVIS.speaking = true;
+
+            updateText(
+                "voice-status",
+                "RECEIVING AUDIO"
+            );
+
+            updateText(
+                "reactor-state",
+                "VOICE INITIALIZING"
+            );
+
+            while (true) {
+
+                const result = await reader.read();
+
+                if (result.done) break;
+
+                if (
+                    !result.value ||
+                    !result.value.length
+                ) {
+
+                    continue;
+
+                }
+
+                await appendChunk(result.value);
+
+                // Start playback as soon as
+                // the first chunk is available.
+
+                if (!playbackStarted) {
+
+                    playbackStarted = true;
+
+                    await audio.play();
+
+                    updateText(
+                        "voice-status",
+                        "SPEAKING"
+                    );
+
+                    updateText(
+                        "reactor-state",
+                        "VOICE ACTIVE"
+                    );
+
+                }
+
+            }
+
+            if (!playbackStarted) {
+
+                throw new Error(
+                    "Fish Audio returned an empty stream."
+                );
+
+            }
+
+            if (mediaSource.readyState === "open") {
+
+                mediaSource.endOfStream();
+
+            }
+
+            await playbackFinished;
+
+            return true;
+
+        }
+
+        // ------------------------------------------
+        // FALLBACK PLAYBACK
+        // ------------------------------------------
+
         const audioBlob = await response.blob();
 
         if (!audioBlob.size) {
@@ -709,50 +1007,11 @@ async function speakWithFishAudio(text) {
 
         }
 
-        if (
-            !JARVIS.audioUnlocked ||
-            !JARVIS.audioContext
-        ) {
-
-            throw new Error(
-                "Audio is locked. Tap the voice button first."
-            );
-
-        }
-
-        const context = JARVIS.audioContext;
-
-        if (context.state === "suspended") {
-
-            await context.resume();
-
-        }
-
-        if (context.state !== "running") {
-
-            throw new Error(
-                "Audio engine is not running."
-            );
-
-        }
-
         const audioData = await audioBlob.arrayBuffer();
 
         const audioBuffer = await context.decodeAudioData(
             audioData
         );
-
-        // Stop previous playback if necessary.
-
-        if (JARVIS.audio) {
-
-            try {
-                JARVIS.audio.stop();
-            } catch (error) {}
-
-            JARVIS.audio = null;
-
-        }
 
         source = context.createBufferSource();
 
@@ -764,44 +1023,25 @@ async function speakWithFishAudio(text) {
 
         JARVIS.speaking = true;
 
-        updateText("voice-status", "SPEAKING");
-        updateText("reactor-state", "VOICE ACTIVE");
+        updateText(
+            "voice-status",
+            "SPEAKING"
+        );
 
-        // Wait for the actual audio playback to finish.
+        updateText(
+            "reactor-state",
+            "VOICE ACTIVE"
+        );
 
         await new Promise((resolve, reject) => {
 
-            source.onended = () => {
-
-                if (JARVIS.audio === source) {
-
-                    JARVIS.audio = null;
-
-                }
-
-                JARVIS.speaking = false;
-
-                updateText(
-                    "voice-status",
-                    "STANDBY"
-                );
-
-                updateText(
-                    "reactor-state",
-                    "REACTOR OPERATIONAL"
-                );
-
-                resolve();
-
-            };
+            source.onended = resolve;
 
             try {
 
                 source.start(0);
 
             } catch (error) {
-
-                JARVIS.speaking = false;
 
                 reject(error);
 
@@ -813,24 +1053,38 @@ async function speakWithFishAudio(text) {
 
     } catch (error) {
 
-        console.error("FISH AUDIO ERROR:", error);
+        console.error(
+            "FISH AUDIO ERROR:",
+            error
+        );
 
-        JARVIS.speaking = false;
+        if (reader) {
+
+            try {
+
+                await reader.cancel();
+
+            } catch (cancelError) {}
+
+        }
 
         if (source) {
 
             try {
+
                 source.stop();
+
             } catch (stopError) {}
 
         }
 
-        JARVIS.audio = null;
+        if (JARVIS.audioElement) {
 
-        updateText(
-            "voice-status",
-            "VOICE UNAVAILABLE"
-        );
+            JARVIS.audioElement.pause();
+
+        }
+
+        JARVIS.audio = null;
 
         addMessage(
             "VOICE DIAGNOSTIC",
@@ -838,7 +1092,44 @@ async function speakWithFishAudio(text) {
             "jarvis-message"
         );
 
+        updateText(
+            "voice-status",
+            "VOICE UNAVAILABLE"
+        );
+
         return false;
+
+    } finally {
+
+        JARVIS.speaking = false;
+
+        updateText(
+            "reactor-state",
+            "REACTOR OPERATIONAL"
+        );
+
+        if (JARVIS.audioElement) {
+
+            JARVIS.audioElement.pause();
+
+        }
+
+        if (JARVIS.audioObjectUrl) {
+
+            URL.revokeObjectURL(
+                JARVIS.audioObjectUrl
+            );
+
+            JARVIS.audioObjectUrl = null;
+
+        }
+
+        updateText(
+            "voice-status",
+            JARVIS.voiceRequested
+                ? "STANDBY"
+                : "VOICE OFF"
+        );
 
     }
 
@@ -904,15 +1195,22 @@ function startAndroidVoice() {
 
     if (!JARVIS.voiceRequested) return false;
 
-    if (JARVIS.processing || JARVIS.speaking) {
+    if (
+        JARVIS.processing ||
+        JARVIS.speaking
+    ) {
+
         return false;
+
     }
 
     if (
         JARVIS.voiceActive ||
         JARVIS.recognitionStarting
     ) {
+
         return false;
+
     }
 
     if (
@@ -973,7 +1271,10 @@ window.onNativeSpeechResult = function(transcript) {
 
     if (!JARVIS.voiceRequested) return;
 
-    if (!transcript || !transcript.trim()) {
+    if (
+        !transcript ||
+        !transcript.trim()
+    ) {
 
         scheduleVoiceRecognition();
 
@@ -1048,8 +1349,6 @@ window.onNativeSpeechError = function(message) {
 
     const errorText = String(message).toLowerCase();
 
-    // Permission errors should not be retried automatically.
-
     if (
         errorText.includes("permission") ||
         errorText.includes("not granted") ||
@@ -1059,7 +1358,9 @@ window.onNativeSpeechError = function(message) {
 
         JARVIS.voiceRequested = false;
 
-        clearTimeout(JARVIS.recognitionTimer);
+        clearTimeout(
+            JARVIS.recognitionTimer
+        );
 
         updateText(
             "voice-status",
@@ -1075,8 +1376,6 @@ window.onNativeSpeechError = function(message) {
         return;
 
     }
-
-    // Retry temporary recognition failures.
 
     updateText(
         "voice-status",
@@ -1276,11 +1575,35 @@ window.addEventListener("beforeunload", () => {
 
     JARVIS.voiceRequested = false;
 
+    JARVIS.speaking = false;
+
     if (JARVIS.audio) {
 
         try {
+
             JARVIS.audio.stop();
+
         } catch (error) {}
+
+    }
+
+    if (JARVIS.audioElement) {
+
+        JARVIS.audioElement.pause();
+
+        JARVIS.audioElement.removeAttribute("src");
+
+        JARVIS.audioElement.load();
+
+    }
+
+    if (JARVIS.audioObjectUrl) {
+
+        URL.revokeObjectURL(
+            JARVIS.audioObjectUrl
+        );
+
+        JARVIS.audioObjectUrl = null;
 
     }
 
@@ -1295,5 +1618,5 @@ window.addEventListener("beforeunload", () => {
 // ==================================================
 // JARVIS CORE 7.0
 // PROJECT NIGHTFALL
-// SYSTEM COMPLETE
+// END OF SYSTEM
 // ==================================================
