@@ -26,6 +26,7 @@ import java.util.Locale
 class MainActivity : Activity() {
 
     private lateinit var jarvisView: WebView
+
     private var speechRecognizer: SpeechRecognizer? = null
 
     private var pendingNativeStart = false
@@ -70,6 +71,9 @@ class MainActivity : Activity() {
                 databaseEnabled = true
                 allowFileAccess = true
                 allowContentAccess = false
+
+                // FISH AUDIO PLAYBACK CORRECTION
+                mediaPlaybackRequiresUserGesture = false
             }
 
             addJavascriptInterface(
@@ -119,7 +123,6 @@ class MainActivity : Activity() {
                         } else {
 
                             request.deny()
-
                         }
                     }
                 }
@@ -137,9 +140,7 @@ class MainActivity : Activity() {
         )
     }
 
-    // ==============================================
     // ANDROID JAVASCRIPT BRIDGE
-    // ==============================================
 
     inner class VoiceBridge {
 
@@ -166,7 +167,6 @@ class MainActivity : Activity() {
                 } else {
 
                     startNativeRecognition()
-
                 }
             }
         }
@@ -179,9 +179,7 @@ class MainActivity : Activity() {
             }
         }
 
-        // ==========================================
         // DYNAMIC APPLICATION LAUNCHER
-        // ==========================================
 
         @JavascriptInterface
         fun openApp(appName: String) {
@@ -230,8 +228,9 @@ class MainActivity : Activity() {
                                 resolveInfo.activityInfo.name
 
                             if (label.isBlank()) {
-                                  
+
                                 null
+
                             } else {
 
                                 Triple(
@@ -242,7 +241,9 @@ class MainActivity : Activity() {
                             }
                         }
                         .distinctBy { it.second }
-                        .sortedBy { it.first.lowercase(Locale.ROOT) }
+                        .sortedBy {
+                            it.first.lowercase(Locale.ROOT)
+                        }
 
                     fun normalize(value: String): String {
                         return value
@@ -334,9 +335,7 @@ class MainActivity : Activity() {
             }
         }
 
-        // ==========================================
-        // LIST AVAILABLE LAUNCHER APPLICATIONS
-        // ==========================================
+        // LIST INSTALLED APPLICATIONS
 
         @JavascriptInterface
         fun getInstalledApps() {
@@ -404,9 +403,7 @@ class MainActivity : Activity() {
             }
         }
 
-        // ==========================================
         // YOUTUBE SEARCH
-        // ==========================================
 
         @JavascriptInterface
         fun searchYouTube(query: String) {
@@ -471,9 +468,7 @@ class MainActivity : Activity() {
             }
         }
 
-        // ==========================================
         // GOOGLE SEARCH
-        // ==========================================
 
         @JavascriptInterface
         fun searchGoogle(query: String) {
@@ -521,7 +516,6 @@ class MainActivity : Activity() {
                 }
             }
         }
-
         // ==========================================
         // OPEN WEBSITE
         // ==========================================
@@ -652,6 +646,7 @@ class MainActivity : Activity() {
                 }
             }
         }
+
         // ==========================================
         // CONTACT SEARCH
         // ==========================================
@@ -1072,7 +1067,6 @@ class MainActivity : Activity() {
 
         speechRecognizer = null
     }
-
     // ==============================================
     // JAVASCRIPT CALLBACKS
     // ==============================================
@@ -1156,6 +1150,7 @@ class MainActivity : Activity() {
             }
         }
     }
+
     // ==============================================
     // APPLICATION DISCOVERY CALLBACK
     // ==============================================
