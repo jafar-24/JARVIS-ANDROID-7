@@ -20,17 +20,12 @@
         android:name="android.hardware.camera"
         android:required="false" />
 
-    <!-- APPLICATION VISIBILITY -->
+    <!-- APPLICATION DISCOVERY -->
     <queries>
-
-        <package android:name="com.google.android.youtube" />
-
-        <package android:name="com.zhiliaoapp.musically" />
-
-        <package android:name="com.whatsapp" />
-
-        <package android:name="com.android.chrome" />
-
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application
