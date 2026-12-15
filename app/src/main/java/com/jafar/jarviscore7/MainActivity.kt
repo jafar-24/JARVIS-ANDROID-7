@@ -41,7 +41,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        )
 
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = (
@@ -57,9 +59,11 @@ class MainActivity : Activity() {
     }
 
     private fun initializeJarvis() {
+
         jarvisView = WebView(this)
 
         jarvisView.apply {
+
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -68,13 +72,21 @@ class MainActivity : Activity() {
                 allowContentAccess = false
             }
 
-            addJavascriptInterface(VoiceBridge(), "AndroidVoice")
+            addJavascriptInterface(
+                VoiceBridge(),
+                "AndroidVoice"
+            )
 
             webViewClient = WebViewClient()
 
             webChromeClient = object : WebChromeClient() {
-                override fun onPermissionRequest(request: PermissionRequest) {
+
+                override fun onPermissionRequest(
+                    request: PermissionRequest
+                ) {
+
                     runOnUiThread {
+
                         val audioRequested =
                             request.resources.contains(
                                 PermissionRequest.RESOURCE_AUDIO_CAPTURE
@@ -82,111 +94,343 @@ class MainActivity : Activity() {
 
                         if (
                             audioRequested &&
-                            checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                            PackageManager.PERMISSION_GRANTED
+                            checkSelfPermission(
+                                Manifest.permission.RECORD_AUDIO
+                            ) == PackageManager.PERMISSION_GRANTED
                         ) {
+
                             request.grant(
-                                arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                                arrayOf(
+                                    PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                                )
                             )
+
                         } else if (audioRequested) {
+
                             pendingWebPermission = request
 
                             requestPermissions(
-                                arrayOf(Manifest.permission.RECORD_AUDIO),
+                                arrayOf(
+                                    Manifest.permission.RECORD_AUDIO
+                                ),
                                 MICROPHONE_PERMISSION_CODE
                             )
+
                         } else {
+
                             request.deny()
+
                         }
                     }
                 }
             }
 
-            setBackgroundColor(android.graphics.Color.rgb(1, 5, 16))
+            setBackgroundColor(
+                android.graphics.Color.rgb(1, 5, 16)
+            )
         }
 
         setContentView(jarvisView)
 
-        jarvisView.loadUrl("file:///android_asset/index.html")
+        jarvisView.loadUrl(
+            "file:///android_asset/index.html"
+        )
     }
+
+    // ==============================================
+    // ANDROID JAVASCRIPT BRIDGE
+    // ==============================================
 
     inner class VoiceBridge {
 
         @JavascriptInterface
         fun startListening() {
+
             runOnUiThread {
+
                 if (
-                    checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
-                    PackageManager.PERMISSION_GRANTED
+                    checkSelfPermission(
+                        Manifest.permission.RECORD_AUDIO
+                    ) != PackageManager.PERMISSION_GRANTED
                 ) {
+
                     pendingNativeStart = true
 
                     requestPermissions(
-                        arrayOf(Manifest.permission.RECORD_AUDIO),
+                        arrayOf(
+                            Manifest.permission.RECORD_AUDIO
+                        ),
                         MICROPHONE_PERMISSION_CODE
                     )
+
                 } else {
+
                     startNativeRecognition()
+
                 }
             }
         }
 
         @JavascriptInterface
         fun stopListening() {
+
             runOnUiThread {
                 stopNativeRecognition()
             }
         }
 
+        // ==========================================
+        // DYNAMIC APPLICATION LAUNCHER
+        // ==========================================
+
         @JavascriptInterface
         fun openApp(appName: String) {
-            runOnUiThread {
-                val packageName = when (
-                    appName.trim().lowercase(Locale.ROOT)
-                ) {
-                    "youtube" -> "com.google.android.youtube"
-                    "tiktok" -> "com.zhiliaoapp.musically"
-                    "whatsapp" -> "com.whatsapp"
-                    "chrome" -> "com.android.chrome"
-                    else -> null
-                }
 
-                if (packageName == null) {
-                    notifyDeviceError("This application is not supported.")
+            runOnUiThread {
+
+                val requestedName = appName.trim()
+
+                if (requestedName.isEmpty()) {
+
+                    notifyDeviceError(
+                        "Please specify an application name."
+                    )
+
                     return@runOnUiThread
                 }
 
                 try {
-                    val launchIntent =
-                        packageManager.getLaunchIntentForPackage(packageName)
 
-                    if (launchIntent == null) {
-                        notifyDeviceError("$appName is not installed.")
+                    val launcherIntent = Intent(
+                        Intent.ACTION_MAIN
+                    ).apply {
+                        addCategory(
+                            Intent.CATEGORY_LAUNCHER
+                        )
+                    }
+
+                    val activities =
+                        packageManager.queryIntentActivities(
+                            launcherIntent,
+                            0
+                        )
+
+                    val applications = activities
+                        .mapNotNull { resolveInfo ->
+
+                            val label = resolveInfo
+                                .loadLabel(packageManager)
+                                .toString()
+                                .trim()
+
+                            val packageName =
+                                resolveInfo.activityInfo.packageName
+
+                            val activityName =
+                                resolveInfo.activityInfo.name
+
+                            if (label.isBlank()) {
+                                  
+                                null
+                            } else {
+
+                                Triple(
+                                    label,
+                                    packageName,
+                                    activityName
+                                )
+                            }
+                        }
+                        .distinctBy { it.second }
+                        .sortedBy { it.first.lowercase(Locale.ROOT) }
+
+                    fun normalize(value: String): String {
+                        return value
+                            .lowercase(Locale.ROOT)
+                            .replace(
+                                Regex("[^a-z0-9]"),
+                                ""
+                            )
+                    }
+
+                    val requested = normalize(requestedName)
+
+                    val exactMatches = applications.filter {
+                        normalize(it.first) == requested
+                    }
+
+                    val partialMatches = applications.filter {
+                        normalize(it.first).contains(requested) ||
+                        requested.contains(normalize(it.first))
+                    }
+
+                    val matches = when {
+                        exactMatches.isNotEmpty() -> exactMatches
+                        else -> partialMatches
+                    }
+
+                    if (matches.isEmpty()) {
+
+                        notifyDeviceError(
+                            "I could not find an installed application named $requestedName."
+                        )
+
                         return@runOnUiThread
                     }
 
+                    if (matches.size > 1) {
+
+                        val choices = matches
+                            .take(8)
+                            .joinToString(", ") {
+                                it.first
+                            }
+
+                        notifyDeviceError(
+                            "Several applications match. Please specify one: $choices"
+                        )
+
+                        return@runOnUiThread
+                    }
+
+                    val selected = matches.first()
+
+                    val launchIntent = Intent(
+                        Intent.ACTION_MAIN
+                    ).apply {
+
+                        addCategory(
+                            Intent.CATEGORY_LAUNCHER
+                        )
+
+                        setClassName(
+                            selected.second,
+                            selected.third
+                        )
+
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK
+                        )
+                    }
+
                     startActivity(launchIntent)
-                    notifyDeviceResult("$appName opened successfully.")
+
+                    notifyDeviceResult(
+                        "${selected.first} opened successfully."
+                    )
 
                 } catch (error: Exception) {
-                    notifyDeviceError("Unable to open $appName.")
+
+                    android.util.Log.e(
+                        "JARVIS_APPS",
+                        "Application launch failed",
+                        error
+                    )
+
+                    notifyDeviceError(
+                        "Unable to open $requestedName."
+                    )
                 }
             }
         }
 
+        // ==========================================
+        // LIST AVAILABLE LAUNCHER APPLICATIONS
+        // ==========================================
+
+        @JavascriptInterface
+        fun getInstalledApps() {
+
+            runOnUiThread {
+
+                try {
+
+                    val launcherIntent = Intent(
+                        Intent.ACTION_MAIN
+                    ).apply {
+                        addCategory(
+                            Intent.CATEGORY_LAUNCHER
+                        )
+                    }
+
+                    val activities =
+                        packageManager.queryIntentActivities(
+                            launcherIntent,
+                            0
+                        )
+
+                    val apps = JSONArray()
+
+                    activities
+                        .distinctBy {
+                            it.activityInfo.packageName
+                        }
+                        .sortedBy {
+                            it.loadLabel(packageManager)
+                                .toString()
+                                .lowercase(Locale.ROOT)
+                        }
+                        .forEach { info ->
+
+                            val item = JSONObject()
+
+                            item.put(
+                                "name",
+                                info.loadLabel(packageManager).toString()
+                            )
+
+                            item.put(
+                                "package",
+                                info.activityInfo.packageName
+                            )
+
+                            apps.put(item)
+                        }
+
+                    notifyJavascriptApps(apps)
+
+                } catch (error: Exception) {
+
+                    android.util.Log.e(
+                        "JARVIS_APPS",
+                        "Application discovery failed",
+                        error
+                    )
+
+                    notifyDeviceError(
+                        "Unable to retrieve installed applications."
+                    )
+                }
+            }
+        }
+
+        // ==========================================
+        // YOUTUBE SEARCH
+        // ==========================================
+
         @JavascriptInterface
         fun searchYouTube(query: String) {
+
             runOnUiThread {
+
                 val searchQuery = query.trim()
 
                 if (searchQuery.isEmpty()) {
-                    notifyDeviceError("Please provide a YouTube search.")
+
+                    notifyDeviceError(
+                        "Please provide a YouTube search."
+                    )
+
                     return@runOnUiThread
                 }
 
                 try {
+
                     val encoded =
-                        URLEncoder.encode(searchQuery, "UTF-8")
+                        URLEncoder.encode(
+                            searchQuery,
+                            "UTF-8"
+                        )
 
                     val url =
                         "https://www.youtube.com/results?search_query=$encoded"
@@ -195,12 +439,17 @@ class MainActivity : Activity() {
                         Intent.ACTION_VIEW,
                         Uri.parse(url)
                     ).apply {
-                        setPackage("com.google.android.youtube")
+                        setPackage(
+                            "com.google.android.youtube"
+                        )
                     }
 
                     try {
+
                         startActivity(youtubeIntent)
+
                     } catch (error: Exception) {
+
                         startActivity(
                             Intent(
                                 Intent.ACTION_VIEW,
@@ -214,6 +463,7 @@ class MainActivity : Activity() {
                     )
 
                 } catch (error: Exception) {
+
                     notifyDeviceError(
                         "YouTube search could not be opened."
                     )
@@ -221,42 +471,76 @@ class MainActivity : Activity() {
             }
         }
 
+        // ==========================================
+        // GOOGLE SEARCH
+        // ==========================================
+
         @JavascriptInterface
         fun searchGoogle(query: String) {
+
             runOnUiThread {
+
                 val searchQuery = query.trim()
 
                 if (searchQuery.isEmpty()) {
-                    notifyDeviceError("Please provide a search query.")
+
+                    notifyDeviceError(
+                        "Please provide a search query."
+                    )
+
                     return@runOnUiThread
                 }
 
                 try {
-                    val encoded =
-                        URLEncoder.encode(searchQuery, "UTF-8")
 
-                    val url = "https://www.google.com/search?q=$encoded"
+                    val encoded =
+                        URLEncoder.encode(
+                            searchQuery,
+                            "UTF-8"
+                        )
+
+                    val url =
+                        "https://www.google.com/search?q=$encoded"
 
                     startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse(url)
+                        )
                     )
 
-                    notifyDeviceResult("Google search opened.")
+                    notifyDeviceResult(
+                        "Google search opened."
+                    )
 
                 } catch (error: Exception) {
-                    notifyDeviceError("Unable to open Google search.")
+
+                    notifyDeviceError(
+                        "Unable to open Google search."
+                    )
                 }
             }
         }
 
+        // ==========================================
+        // OPEN WEBSITE
+        // ==========================================
+
         @JavascriptInterface
         fun openWebsite(address: String) {
+
             runOnUiThread {
+
                 try {
+
                     val value = address.trim()
 
                     if (value.isEmpty()) {
-                        notifyDeviceError("Website address is empty.")
+
+                        notifyDeviceError(
+                            "Website address is empty."
+                        )
+
                         return@runOnUiThread
                     }
 
@@ -273,38 +557,60 @@ class MainActivity : Activity() {
                     val uri = Uri.parse(safeAddress)
 
                     if (
-                        (uri.scheme != "https" && uri.scheme != "http") ||
+                        (uri.scheme != "https" &&
+                         uri.scheme != "http") ||
                         uri.host.isNullOrBlank()
                     ) {
-                        notifyDeviceError("Invalid website address.")
+
+                        notifyDeviceError(
+                            "Invalid website address."
+                        )
+
                         return@runOnUiThread
                     }
 
                     startActivity(
-                        Intent(Intent.ACTION_VIEW, uri)
+                        Intent(
+                            Intent.ACTION_VIEW,
+                            uri
+                        )
                     )
 
-                    notifyDeviceResult("Opening website.")
+                    notifyDeviceResult(
+                        "Opening website."
+                    )
 
                 } catch (error: Exception) {
-                    notifyDeviceError("Unable to open website.")
+
+                    notifyDeviceError(
+                        "Unable to open website."
+                    )
                 }
             }
         }
 
+        // ==========================================
+        // PHONE SETTINGS
+        // ==========================================
+
         @JavascriptInterface
         fun openSettings(settingName: String) {
+
             runOnUiThread {
+
                 val action = when (
                     settingName.trim().lowercase(Locale.ROOT)
                 ) {
+
                     "bluetooth" ->
                         Settings.ACTION_BLUETOOTH_SETTINGS
 
                     "wifi", "wi-fi" ->
                         Settings.ACTION_WIFI_SETTINGS
 
-                    "mobile data", "mobile network", "data" ->
+                    "mobile data",
+                    "mobile network",
+                    "data" ->
                         Settings.ACTION_WIRELESS_SETTINGS
 
                     "general" ->
@@ -320,44 +626,65 @@ class MainActivity : Activity() {
                 }
 
                 if (action == null) {
+
                     notifyDeviceError(
                         "That settings category is not supported."
                     )
+
                     return@runOnUiThread
                 }
 
                 try {
-                    startActivity(Intent(action))
+
+                    startActivity(
+                        Intent(action)
+                    )
+
                     notifyDeviceResult(
                         "Opening $settingName settings."
                     )
 
                 } catch (error: Exception) {
+
                     notifyDeviceError(
                         "Unable to open $settingName settings."
                     )
                 }
             }
         }
+        // ==========================================
+        // CONTACT SEARCH
+        // ==========================================
+
         @JavascriptInterface
         fun searchContacts(query: String) {
+
             runOnUiThread {
+
                 val value = query.trim()
 
                 if (value.isEmpty()) {
-                    notifyDeviceError("Please provide a contact name.")
+
+                    notifyDeviceError(
+                        "Please provide a contact name."
+                    )
+
                     return@runOnUiThread
                 }
 
                 if (
-                    checkSelfPermission(Manifest.permission.READ_CONTACTS) !=
-                    PackageManager.PERMISSION_GRANTED
+                    checkSelfPermission(
+                        Manifest.permission.READ_CONTACTS
+                    ) != PackageManager.PERMISSION_GRANTED
                 ) {
+
                     pendingContactCall = null
                     pendingContactSearch = value
 
                     requestPermissions(
-                        arrayOf(Manifest.permission.READ_CONTACTS),
+                        arrayOf(
+                            Manifest.permission.READ_CONTACTS
+                        ),
                         CONTACTS_PERMISSION_CODE
                     )
 
@@ -368,25 +695,39 @@ class MainActivity : Activity() {
             }
         }
 
+        // ==========================================
+        // CALL CONTACT
+        // ==========================================
+
         @JavascriptInterface
         fun callContact(name: String) {
+
             runOnUiThread {
+
                 val value = name.trim()
 
                 if (value.isEmpty()) {
-                    notifyDeviceError("Please provide a contact name.")
+
+                    notifyDeviceError(
+                        "Please provide a contact name."
+                    )
+
                     return@runOnUiThread
                 }
 
                 if (
-                    checkSelfPermission(Manifest.permission.READ_CONTACTS) !=
-                    PackageManager.PERMISSION_GRANTED
+                    checkSelfPermission(
+                        Manifest.permission.READ_CONTACTS
+                    ) != PackageManager.PERMISSION_GRANTED
                 ) {
+
                     pendingContactSearch = null
                     pendingContactCall = value
 
                     requestPermissions(
-                        arrayOf(Manifest.permission.READ_CONTACTS),
+                        arrayOf(
+                            Manifest.permission.READ_CONTACTS
+                        ),
                         CONTACTS_PERMISSION_CODE
                     )
 
@@ -398,8 +739,16 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun findContacts(query: String): List<Pair<String, String>> {
-        val results = mutableListOf<Pair<String, String>>()
+    // ==============================================
+    // CONTACT DATABASE
+    // ==============================================
+
+    private fun findContacts(
+        query: String
+    ): List<Pair<String, String>> {
+
+        val results =
+            mutableListOf<Pair<String, String>>()
 
         val projection = arrayOf(
             ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
@@ -417,6 +766,7 @@ class MainActivity : Activity() {
             "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
 
         try {
+
             contentResolver.query(
                 ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                 projection,
@@ -433,17 +783,32 @@ class MainActivity : Activity() {
                     ContactsContract.CommonDataKinds.Phone.NUMBER
                 )
 
-                while (cursor.moveToNext() && results.size < 30) {
-                    if (nameIndex < 0 || numberIndex < 0) continue
+                while (
+                    cursor.moveToNext() &&
+                    results.size < 30
+                ) {
 
-                    val name = cursor.getString(nameIndex) ?: continue
-                    val number = cursor.getString(numberIndex) ?: continue
+                    if (
+                        nameIndex < 0 ||
+                        numberIndex < 0
+                    ) {
+                        continue
+                    }
 
-                    results.add(Pair(name, number))
+                    val name =
+                        cursor.getString(nameIndex) ?: continue
+
+                    val number =
+                        cursor.getString(numberIndex) ?: continue
+
+                    results.add(
+                        Pair(name, number)
+                    )
                 }
             }
 
         } catch (error: Exception) {
+
             android.util.Log.e(
                 "JARVIS_CONTACTS",
                 "Contact search failed",
@@ -455,10 +820,13 @@ class MainActivity : Activity() {
     }
 
     private fun performContactSearch(query: String) {
+
         val contacts = findContacts(query)
+
         val array = JSONArray()
 
         contacts.forEach { contact ->
+
             val item = JSONObject()
 
             item.put("name", contact.first)
@@ -470,8 +838,13 @@ class MainActivity : Activity() {
         notifyJavascriptContacts(array)
 
         if (contacts.isEmpty()) {
-            notifyDeviceResult("No matching contacts were found.")
+
+            notifyDeviceResult(
+                "No matching contacts were found."
+            )
+
         } else {
+
             notifyDeviceResult(
                 "${contacts.size} matching contact entries found."
             )
@@ -479,41 +852,61 @@ class MainActivity : Activity() {
     }
 
     private fun performContactCall(name: String) {
+
         val contacts = findContacts(name)
 
         if (contacts.isEmpty()) {
-            notifyDeviceError("No matching contact was found.")
+
+            notifyDeviceError(
+                "No matching contact was found."
+            )
+
             return
         }
 
         val exactMatches = contacts.filter {
-            it.first.equals(name, ignoreCase = true)
+            it.first.equals(
+                name,
+                ignoreCase = true
+            )
         }
 
         val selected = when {
-            exactMatches.size == 1 -> exactMatches.first()
+
+            exactMatches.size == 1 ->
+                exactMatches.first()
 
             exactMatches.size > 1 -> {
+
                 notifyDeviceError(
                     "Multiple phone numbers match this contact. Search and select the correct number first."
                 )
+
                 return
             }
 
-            contacts.size == 1 -> contacts.first()
+            contacts.size == 1 ->
+                contacts.first()
 
             else -> {
+
                 notifyDeviceError(
                     "Several contacts match. Search and select the correct contact first."
                 )
+
                 return
             }
         }
 
         try {
+
             val dialIntent = Intent(
                 Intent.ACTION_DIAL,
-                Uri.fromParts("tel", selected.second, null)
+                Uri.fromParts(
+                    "tel",
+                    selected.second,
+                    null
+                )
             )
 
             startActivity(dialIntent)
@@ -523,40 +916,61 @@ class MainActivity : Activity() {
             )
 
         } catch (error: Exception) {
-            notifyDeviceError("Unable to open the phone dialler.")
+
+            notifyDeviceError(
+                "Unable to open the phone dialler."
+            )
         }
     }
 
+    // ==============================================
+    // NATIVE SPEECH RECOGNITION
+    // ==============================================
+
     private fun startNativeRecognition() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+
+        if (
+            !SpeechRecognizer.isRecognitionAvailable(this)
+        ) {
+
             notifyJavascriptError(
                 "Speech recognition service is unavailable."
             )
+
             return
         }
 
         stopNativeRecognition()
 
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        speechRecognizer =
+            SpeechRecognizer.createSpeechRecognizer(this)
 
         speechRecognizer?.setRecognitionListener(
+
             object : RecognitionListener {
 
-                override fun onReadyForSpeech(params: Bundle?) {
+                override fun onReadyForSpeech(
+                    params: Bundle?
+                ) {
                     notifyJavascriptStatus("LISTENING")
                 }
 
                 override fun onBeginningOfSpeech() {}
 
-                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onRmsChanged(
+                    rmsdB: Float
+                ) {}
 
-                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onBufferReceived(
+                    buffer: ByteArray?
+                ) {}
 
                 override fun onEndOfSpeech() {
                     notifyJavascriptStatus("PROCESSING")
                 }
 
                 override fun onError(error: Int) {
+
                     notifyJavascriptError(
                         "Speech recognition error: $error"
                     )
@@ -564,15 +978,23 @@ class MainActivity : Activity() {
                     stopNativeRecognition()
                 }
 
-                override fun onResults(results: Bundle?) {
-                    val matches = results?.getStringArrayList(
-                        SpeechRecognizer.RESULTS_RECOGNITION
-                    )
+                override fun onResults(
+                    results: Bundle?
+                ) {
 
-                    val transcript = matches?.firstOrNull()
+                    val matches =
+                        results?.getStringArrayList(
+                            SpeechRecognizer.RESULTS_RECOGNITION
+                        )
+
+                    val transcript =
+                        matches?.firstOrNull()
 
                     if (!transcript.isNullOrBlank()) {
-                        notifyJavascriptResult(transcript)
+
+                        notifyJavascriptResult(
+                            transcript
+                        )
                     }
 
                     stopNativeRecognition()
@@ -592,6 +1014,7 @@ class MainActivity : Activity() {
         val intent = Intent(
             RecognizerIntent.ACTION_RECOGNIZE_SPEECH
         ).apply {
+
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
@@ -619,21 +1042,27 @@ class MainActivity : Activity() {
         }
 
         try {
+
             speechRecognizer?.startListening(intent)
 
         } catch (error: Exception) {
+
             notifyJavascriptError(
-                error.message ?: "Unable to start recognition."
+                error.message
+                    ?: "Unable to start recognition."
             )
         }
     }
 
     private fun stopNativeRecognition() {
+
         try {
+
             speechRecognizer?.cancel()
             speechRecognizer?.destroy()
 
         } catch (error: Exception) {
+
             android.util.Log.e(
                 "JARVIS_VOICE",
                 "Recognition cleanup failed",
@@ -643,11 +1072,19 @@ class MainActivity : Activity() {
 
         speechRecognizer = null
     }
+
+    // ==============================================
+    // JAVASCRIPT CALLBACKS
+    // ==============================================
+
     private fun notifyJavascriptResult(text: String) {
+
         val safe = JSONObject.quote(text)
 
         if (::jarvisView.isInitialized) {
+
             jarvisView.post {
+
                 jarvisView.evaluateJavascript(
                     "window.onNativeSpeechResult($safe);",
                     null
@@ -657,10 +1094,13 @@ class MainActivity : Activity() {
     }
 
     private fun notifyJavascriptError(message: String) {
+
         val safe = JSONObject.quote(message)
 
         if (::jarvisView.isInitialized) {
+
             jarvisView.post {
+
                 jarvisView.evaluateJavascript(
                     "window.onNativeSpeechError($safe);",
                     null
@@ -670,10 +1110,13 @@ class MainActivity : Activity() {
     }
 
     private fun notifyJavascriptStatus(status: String) {
+
         val safe = JSONObject.quote(status)
 
         if (::jarvisView.isInitialized) {
+
             jarvisView.post {
+
                 jarvisView.evaluateJavascript(
                     "window.onNativeSpeechStatus($safe);",
                     null
@@ -683,10 +1126,13 @@ class MainActivity : Activity() {
     }
 
     private fun notifyDeviceResult(message: String) {
+
         val safe = JSONObject.quote(message)
 
         if (::jarvisView.isInitialized) {
+
             jarvisView.post {
+
                 jarvisView.evaluateJavascript(
                     "window.onDeviceResult($safe);",
                     null
@@ -696,10 +1142,13 @@ class MainActivity : Activity() {
     }
 
     private fun notifyDeviceError(message: String) {
+
         val safe = JSONObject.quote(message)
 
         if (::jarvisView.isInitialized) {
+
             jarvisView.post {
+
                 jarvisView.evaluateJavascript(
                     "window.onDeviceError($safe);",
                     null
@@ -707,12 +1156,40 @@ class MainActivity : Activity() {
             }
         }
     }
+    // ==============================================
+    // APPLICATION DISCOVERY CALLBACK
+    // ==============================================
 
-    private fun notifyJavascriptContacts(contacts: JSONArray) {
+    private fun notifyJavascriptApps(apps: JSONArray) {
+
+        val safe = apps.toString()
+
+        if (::jarvisView.isInitialized) {
+
+            jarvisView.post {
+
+                jarvisView.evaluateJavascript(
+                    "window.onInstalledAppsResult($safe);",
+                    null
+                )
+            }
+        }
+    }
+
+    // ==============================================
+    // CONTACT CALLBACK
+    // ==============================================
+
+    private fun notifyJavascriptContacts(
+        contacts: JSONArray
+    ) {
+
         val safe = contacts.toString()
 
         if (::jarvisView.isInitialized) {
+
             jarvisView.post {
+
                 jarvisView.evaluateJavascript(
                     "window.onDeviceContactsResult($safe);",
                     null
@@ -721,12 +1198,17 @@ class MainActivity : Activity() {
         }
     }
 
+    // ==============================================
+    // PERMISSION RESULTS
+    // ==============================================
+
     @Deprecated("Deprecated in Android API")
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
+
         super.onRequestPermissionsResult(
             requestCode,
             permissions,
@@ -735,13 +1217,17 @@ class MainActivity : Activity() {
 
         val granted =
             grantResults.isNotEmpty() &&
-            grantResults[0] == PackageManager.PERMISSION_GRANTED
+            grantResults[0] ==
+            PackageManager.PERMISSION_GRANTED
 
         when (requestCode) {
 
             MICROPHONE_PERMISSION_CODE -> {
+
                 if (granted) {
+
                     pendingWebPermission?.let { request ->
+
                         request.grant(
                             arrayOf(
                                 PermissionRequest.RESOURCE_AUDIO_CAPTURE
@@ -752,14 +1238,18 @@ class MainActivity : Activity() {
                     }
 
                     if (pendingNativeStart) {
+
                         pendingNativeStart = false
+
                         startNativeRecognition()
                     }
 
                 } else {
+
                     pendingNativeStart = false
 
                     pendingWebPermission?.deny()
+
                     pendingWebPermission = null
 
                     notifyJavascriptError(
@@ -769,18 +1259,25 @@ class MainActivity : Activity() {
             }
 
             CONTACTS_PERMISSION_CODE -> {
+
                 if (granted) {
+
                     pendingContactSearch?.let { query ->
+
                         pendingContactSearch = null
+
                         performContactSearch(query)
                     }
 
                     pendingContactCall?.let { name ->
+
                         pendingContactCall = null
+
                         performContactCall(name)
                     }
 
                 } else {
+
                     pendingContactSearch = null
                     pendingContactCall = null
 
@@ -792,11 +1289,20 @@ class MainActivity : Activity() {
         }
     }
 
+    // ==============================================
+    // ACTIVITY CLEANUP
+    // ==============================================
+
     override fun onDestroy() {
+
         stopNativeRecognition()
 
         if (::jarvisView.isInitialized) {
-            jarvisView.removeJavascriptInterface("AndroidVoice")
+
+            jarvisView.removeJavascriptInterface(
+                "AndroidVoice"
+            )
+
             jarvisView.destroy()
         }
 
