@@ -4,7 +4,7 @@
     <!-- INTERNET -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- VOICE -->
+    <!-- VOICE RECOGNITION -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- CONTACTS -->
@@ -16,11 +16,12 @@
     <!-- NOTIFICATIONS -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- OPTIONAL CAMERA HARDWARE -->
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
 
-    <!-- APPLICATION DISCOVERY -->
+    <!-- INSTALLED APPLICATION DISCOVERY -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -33,7 +34,8 @@
         android:label="JARVIS CORE 7.0"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false"
-        android:supportsRtl="true">
+        android:supportsRtl="true"
+        android:hardwareAccelerated="true">
 
         <activity
             android:name=".MainActivity"
