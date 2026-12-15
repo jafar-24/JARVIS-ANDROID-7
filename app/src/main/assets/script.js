@@ -61,6 +61,8 @@ const JARVIS = {
     memories: [],
     tasks: [],
 
+    installedApps: [],
+
     currentModule: null,
     pendingContacts: []
 
@@ -136,6 +138,8 @@ document.addEventListener("DOMContentLoaded", () => {
         initializeReactor();
         initializeCommands();
         initializeModules();
+
+        requestInstalledApps();
 
         updateNetworkStatus();
         updateMemoryStatus();
@@ -696,6 +700,161 @@ function executeDeviceCommand(method, argument) {
 }
 
 // ==================================================
+// INSTALLED APPLICATION DISCOVERY
+// ==================================================
+
+function requestInstalledApps() {
+
+    if (!androidBridgeAvailable("getInstalledApps")) {
+
+        console.log(
+            "Installed application discovery is unavailable."
+        );
+
+        return;
+
+    }
+
+    try {
+
+        window.AndroidVoice.getInstalledApps();
+
+    } catch (error) {
+
+        console.error(
+            "APPLICATION DISCOVERY ERROR:",
+            error
+        );
+
+    }
+
+}
+
+// ==================================================
+// INSTALLED APPLICATION RESULTS
+// ==================================================
+
+window.onInstalledAppsResult = function(apps) {
+
+    if (!Array.isArray(apps)) {
+
+        console.error(
+            "Invalid installed application response."
+        );
+
+        return;
+
+    }
+
+    JARVIS.installedApps = apps
+        .filter(app =>
+            app &&
+            typeof app.name === "string"
+        );
+
+    console.log(
+        "DISCOVERED APPLICATIONS:",
+        JARVIS.installedApps.length
+    );
+
+};
+
+// ==================================================
+// APPLICATION NAME NORMALIZATION
+// ==================================================
+
+function normalizeAppName(name) {
+
+    return String(name || "")
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .trim();
+
+}
+
+// ==================================================
+// APPLICATION LAUNCH DETECTION
+// ==================================================
+
+function detectApplicationLaunch(message) {
+
+    const text = String(message || "")
+        .trim()
+        .replace(/[.!?]+$/g, "");
+
+    const match = text.match(
+        /^(?:please\s+)?(?:open|launch|start|run)\s+(.+?)(?:\s+app)?$/i
+    );
+
+    if (!match) return null;
+
+    let appName = match[1]
+        .trim()
+        .replace(/^the\s+/i, "");
+
+    if (!appName) return null;
+
+    const excluded = [
+        "settings",
+        "phone settings",
+        "bluetooth settings",
+        "wifi settings",
+        "wi-fi settings",
+        "sound settings",
+        "display settings",
+        "mobile data settings",
+        "website",
+        "web",
+        "internet",
+        "google search",
+        "youtube search",
+        "camera settings"
+    ];
+
+    if (
+        excluded.includes(
+            normalizeAppName(appName)
+        )
+    ) {
+
+        return null;
+
+    }
+
+    return appName;
+
+}
+
+// ==================================================
+// OPEN ANY COMPATIBLE INSTALLED APPLICATION
+// ==================================================
+
+function handleApplicationLaunch(message) {
+
+    const appName = detectApplicationLaunch(message);
+
+    if (!appName) return false;
+
+    if (!androidBridgeAvailable("openApp")) {
+
+        localReply(
+            "My Android application launcher is unavailable. Please check the installed JARVIS version."
+        );
+
+        return true;
+
+    }
+
+    executeDeviceCommand(
+        "openApp",
+        appName
+    );
+
+    return true;
+
+}
+
+// ==================================================
 // DEVICE COMMAND DETECTION
 // ==================================================
 
@@ -707,21 +866,10 @@ function handleDeviceCommand(message) {
 
     const lower = text.toLowerCase();
 
-    // OPEN APPLICATIONS
+    // APPLICATION LAUNCHING
 
-    const appMatch = lower.match(
-        /^(?:please\s+)?(?:open|launch|start|run)\s+(youtube|tiktok|whatsapp|chrome)(?:\s+app)?$/
-    );
-
-    if (appMatch) {
-
-        const app = appMatch[1];
-
-        return executeDeviceCommand(
-            "openApp",
-            app
-        );
-
+    if (handleApplicationLaunch(text)) {
+        return true;
     }
 
     // YOUTUBE SEARCH
@@ -799,7 +947,7 @@ function handleDeviceCommand(message) {
 
     }
 
-    // CALL CONTACT
+    // CALL CONTACT - OPENS DIALER
 
     const callMatch = text.match(
         /^(?:please\s+)?(?:call|dial)\s+(.+)$/i
@@ -817,7 +965,7 @@ function handleDeviceCommand(message) {
     // BLUETOOTH SETTINGS
 
     if (
-        /\b(bluetooth)\b/.test(lower) &&
+        /\bbluetooth\b/.test(lower) &&
         /\b(open|settings|turn on|turn off|enable|disable)\b/.test(lower)
     ) {
 
@@ -835,7 +983,7 @@ function handleDeviceCommand(message) {
     // WI-FI SETTINGS
 
     if (
-        /\b(wi-?fi)\b/.test(lower) &&
+        /\bwi-?fi\b/.test(lower) &&
         /\b(open|settings|turn on|turn off|enable|disable)\b/.test(lower)
     ) {
 
@@ -1140,7 +1288,6 @@ function addMessage(sender, message, className) {
         conversation.scrollHeight;
 
 }
-
 // ==================================================
 // MODULE INITIALIZATION
 // ==================================================
@@ -1383,6 +1530,7 @@ function moduleText(text) {
     return element;
 
 }
+
 // ==================================================
 // MEMORY MODULE
 // ==================================================
@@ -1839,701 +1987,466 @@ function renderSecurityModule(container) {
     );
 
 }
+/* =========================================
+   JARVIS CORE 7.0 — PROJECT NIGHTFALL
+   PART 4/4 — VOICE, STANDBY & SYSTEM CALLBACKS
+========================================= */
 
-// ==================================================
-// AUDIO INITIALIZATION
-// ==================================================
+
+/* =========================================
+   AUDIO INITIALIZATION
+========================================= */
 
 function initializeAudio() {
-
-    if (JARVIS.audioContext) {
-        return JARVIS.audioContext;
-    }
-
-    const AudioContextClass =
-        window.AudioContext ||
-        window.webkitAudioContext;
-
-    if (!AudioContextClass) {
-
-        throw new Error(
-            "Web Audio is not supported."
-        );
-
-    }
-
-    JARVIS.audioContext = new AudioContextClass();
-
-    return JARVIS.audioContext;
-
-}
-
-// ==================================================
-// AUDIO UNLOCK
-// ==================================================
-
-async function unlockJarvisAudio() {
-
     try {
+        JARVIS.audio = new Audio();
+        JARVIS.audio.preload = "auto";
 
-        const context = initializeAudio();
+        JARVIS.audio.onended = () => {
+            JARVIS.isSpeaking = false;
+            scheduleVoiceRecognition();
+        };
 
-        if (context.state === "suspended") {
-
-            await context.resume();
-
-        }
-
-        JARVIS.audioUnlocked =
-            context.state === "running";
-
-        return JARVIS.audioUnlocked;
+        JARVIS.audio.onerror = () => {
+            JARVIS.isSpeaking = false;
+            console.warn("JARVIS audio playback error.");
+            scheduleVoiceRecognition();
+        };
 
     } catch (error) {
-
-        console.error("AUDIO UNLOCK ERROR:", error);
-
-        return false;
-
+        console.error("Audio initialization failed:", error);
     }
-
 }
 
-// ==================================================
-// FISH AUDIO SPEECH
-// ==================================================
+
+async function unlockJarvisAudio() {
+    try {
+        if (!JARVIS.audio) initializeAudio();
+
+        const audio = JARVIS.audio;
+        if (!audio) return;
+
+        audio.muted = true;
+
+        const response = await audio.play().catch(() => null);
+
+        audio.pause();
+        audio.currentTime = 0;
+        audio.muted = false;
+
+        return response;
+
+    } catch (error) {
+        console.warn("Audio unlock unavailable:", error);
+    }
+}
+
+
+/* =========================================
+   FISH AUDIO — VOICE OUTPUT
+========================================= */
 
 async function speakWithFishAudio(text) {
+    if (!text || !text.trim()) return;
 
-    if (!text || !JARVIS.audioUnlocked) {
-        return;
-    }
-
-    // Stop microphone recognition before speaking.
-    stopVoiceRecognition();
-
-    // Stop any previous audio before starting new playback.
-    stopCurrentAudio();
-
-    JARVIS.speaking = true;
-
-    updateText("voice-status", "SPEAKING");
+    // Never speak while in standby.
+    if (JARVIS.isInStandby) return;
 
     try {
+        stopVoiceRecognition();
+        stopCurrentAudio();
+
+        JARVIS.isSpeaking = true;
+
+        if (typeof setStatus === "function") {
+            setStatus("● JARVIS SPEAKING");
+        }
 
         const response = await fetch(
-            JARVIS_API + "/api/voice",
+            `${JARVIS_API}/api/voice`,
             {
                 method: "POST",
-
                 headers: {
                     "Content-Type": "application/json"
                 },
-
                 body: JSON.stringify({
                     text: text
                 })
-
             }
         );
 
         if (!response.ok) {
-
             throw new Error(
-                "Fish Audio request failed: " +
-                response.status
+                "Fish Audio request failed: " + response.status
             );
-
         }
 
-        const audioData = await response.arrayBuffer();
+        const audioBlob = await response.blob();
 
-        const context = initializeAudio();
-
-        if (context.state === "suspended") {
-            await context.resume();
+        if (!audioBlob || audioBlob.size === 0) {
+            throw new Error("Empty audio response.");
         }
 
-        const audioBuffer = await context.decodeAudioData(
-            audioData
-        );
+        const audioUrl = URL.createObjectURL(audioBlob);
 
-        // Voice may have been switched off while fetching audio.
-        if (!JARVIS.voiceRequested) {
+        if (!JARVIS.audio) initializeAudio();
 
-            JARVIS.speaking = false;
+        JARVIS.audio.src = audioUrl;
 
-            return;
+        JARVIS.audio.onended = () => {
+            URL.revokeObjectURL(audioUrl);
+            JARVIS.isSpeaking = false;
+            scheduleVoiceRecognition();
+        };
 
-        }
+        JARVIS.audio.onerror = () => {
+            URL.revokeObjectURL(audioUrl);
+            JARVIS.isSpeaking = false;
+            scheduleVoiceRecognition();
+        };
 
-        const source = context.createBufferSource();
-
-        source.buffer = audioBuffer;
-
-        source.connect(context.destination);
-
-        JARVIS.audioSource = source;
-
-        // Wait until playback actually finishes.
-        await new Promise(resolve => {
-
-            let completed = false;
-
-            const finishPlayback = () => {
-
-                if (completed) return;
-
-                completed = true;
-
-                if (JARVIS.audioSource === source) {
-                    JARVIS.audioSource = null;
-                }
-
-                JARVIS.speaking = false;
-
-                JARVIS.audioPlaybackResolve = null;
-
-                resolve();
-
-            };
-
-            JARVIS.audioPlaybackResolve = finishPlayback;
-
-            source.onended = finishPlayback;
-
-            try {
-
-                source.start(0);
-
-            } catch (error) {
-
-                finishPlayback();
-
-                throw error;
-
-            }
-
-        });
-
-        if (JARVIS.voiceRequested) {
-
-            updateText("voice-status", "LISTENING");
-
-        } else {
-
-            updateText("voice-status", "STANDBY");
-
-        }
+        await JARVIS.audio.play();
 
     } catch (error) {
+        console.error("Fish Audio error:", error);
 
-        console.error("FISH AUDIO ERROR:", error);
+        JARVIS.isSpeaking = false;
 
-        JARVIS.speaking = false;
-
-        updateText("voice-status", "VOICE ERROR");
-
-    }
-
-}
-
-// ==================================================
-// STOP CURRENT AUDIO
-// ==================================================
-
-function stopCurrentAudio() {
-
-    const source = JARVIS.audioSource;
-
-    JARVIS.audioSource = null;
-
-    if (source) {
-
-        try {
-
-            source.onended = null;
-
-            source.stop();
-
-            source.disconnect();
-
-        } catch (error) {
-
-            console.warn("AUDIO STOP:", error);
-
+        if (typeof setStatus === "function") {
+            setStatus("● VOICE OUTPUT UNAVAILABLE");
         }
-
-    }
-
-    JARVIS.speaking = false;
-
-    if (JARVIS.audioPlaybackResolve) {
-
-        const resolve = JARVIS.audioPlaybackResolve;
-
-        JARVIS.audioPlaybackResolve = null;
-
-        resolve();
-
-    }
-
-}
-// ==================================================
-// VOICE TOGGLE
-// ==================================================
-
-async function toggleVoice() {
-
-    if (JARVIS.voiceRequested) {
-
-        JARVIS.voiceRequested = false;
-
-        stopVoiceRecognition();
-
-        stopCurrentAudio();
-
-        JARVIS.voiceActive = false;
-
-        updateText("voice-status", "STANDBY");
-
-        return;
-
-    }
-
-    const unlocked = await unlockJarvisAudio();
-
-    if (!unlocked) {
-
-        console.warn(
-            "Audio could not be unlocked. Voice output may be unavailable."
-        );
-
-    }
-
-    JARVIS.voiceRequested = true;
-
-    updateText("voice-status", "LISTENING");
-
-    startVoiceRecognition();
-
-}
-
-// ==================================================
-// START ANDROID SPEECH RECOGNITION
-// ==================================================
-
-function startVoiceRecognition() {
-
-    if (
-        !JARVIS.voiceRequested ||
-        JARVIS.processing ||
-        JARVIS.speaking ||
-        JARVIS.recognitionStarting ||
-        JARVIS.voiceActive
-    ) {
-        return;
-    }
-
-    if (
-        !window.AndroidVoice ||
-        typeof window.AndroidVoice.startListening !== "function"
-    ) {
-
-        console.error(
-            "AndroidVoice bridge is unavailable."
-        );
-
-        updateText("voice-status", "VOICE UNAVAILABLE");
-
-        return;
-
-    }
-
-    try {
-
-        JARVIS.recognitionStarting = true;
-
-        window.AndroidVoice.startListening();
-
-    } catch (error) {
-
-        console.error(
-            "VOICE START ERROR:",
-            error
-        );
-
-        JARVIS.recognitionStarting = false;
-        JARVIS.voiceActive = false;
-
-        updateText("voice-status", "VOICE ERROR");
 
         scheduleVoiceRecognition();
-
     }
-
 }
 
-// ==================================================
-// STOP SPEECH RECOGNITION
-// ==================================================
 
-function stopVoiceRecognition() {
+/* =========================================
+   AUDIO CONTROL
+========================================= */
 
-    clearTimeout(JARVIS.recognitionTimer);
-
-    JARVIS.recognitionTimer = null;
-
-    JARVIS.recognitionStarting = false;
-
-    JARVIS.voiceActive = false;
-
-    if (
-        window.AndroidVoice &&
-        typeof window.AndroidVoice.stopListening === "function"
-    ) {
-
-        try {
-
-            window.AndroidVoice.stopListening();
-
-        } catch (error) {
-
-            console.error(
-                "VOICE STOP ERROR:",
-                error
-            );
-
+function stopCurrentAudio() {
+    try {
+        if (JARVIS.audio) {
+            JARVIS.audio.pause();
+            JARVIS.audio.currentTime = 0;
         }
 
-    }
+        JARVIS.isSpeaking = false;
 
+    } catch (error) {
+        console.warn("Unable to stop audio:", error);
+    }
 }
 
-// ==================================================
-// SCHEDULE RECOGNITION
-// ==================================================
 
-function scheduleVoiceRecognition() {
+/* =========================================
+   VOICE TOGGLE
+========================================= */
 
-    clearTimeout(JARVIS.recognitionTimer);
+function toggleVoice() {
+    JARVIS.voiceEnabled = !JARVIS.voiceEnabled;
 
-    JARVIS.recognitionTimer = null;
+    const button = document.getElementById("voiceToggle");
 
-    if (!JARVIS.voiceRequested) return;
+    if (button) {
+        button.textContent = JARVIS.voiceEnabled
+            ? "VOICE ON"
+            : "VOICE OFF";
+    }
 
-    JARVIS.recognitionTimer = setTimeout(() => {
+    if (JARVIS.voiceEnabled) {
+        unlockJarvisAudio();
+        startVoiceRecognition();
+    } else {
+        stopVoiceRecognition();
+        stopCurrentAudio();
+    }
 
-        if (!JARVIS.voiceRequested) return;
+    if (typeof setStatus === "function") {
+        setStatus(
+            JARVIS.voiceEnabled
+                ? "● VOICE SYSTEM ACTIVE"
+                : "● VOICE SYSTEM STANDBY"
+        );
+    }
+}
 
-        if (JARVIS.processing || JARVIS.speaking) {
 
-            scheduleVoiceRecognition();
+/* =========================================
+   VOICE RECOGNITION
+========================================= */
 
+function startVoiceRecognition() {
+    if (!JARVIS.voiceEnabled) return;
+    if (JARVIS.isSpeaking) return;
+
+    try {
+        if (
+            window.AndroidVoice &&
+            typeof AndroidVoice.startListening === "function"
+        ) {
+            AndroidVoice.startListening();
             return;
+        }
 
+        if (typeof setStatus === "function") {
+            setStatus("● NATIVE VOICE INPUT UNAVAILABLE");
+        }
+
+    } catch (error) {
+        console.error("Voice recognition error:", error);
+    }
+}
+
+
+function stopVoiceRecognition() {
+    try {
+        if (JARVIS.voiceTimer) {
+            clearTimeout(JARVIS.voiceTimer);
+            JARVIS.voiceTimer = null;
         }
 
         if (
-            JARVIS.voiceActive ||
-            JARVIS.recognitionStarting
+            window.AndroidVoice &&
+            typeof AndroidVoice.stopListening === "function"
         ) {
-            return;
+            AndroidVoice.stopListening();
         }
 
-        startVoiceRecognition();
-
-    }, 600);
-
+    } catch (error) {
+        console.warn("Unable to stop voice recognition:", error);
+    }
 }
 
-// ==================================================
-// ANDROID NATIVE SPEECH CALLBACKS
-// ==================================================
 
-window.onNativeSpeechResult = function(transcript) {
+function scheduleVoiceRecognition() {
+    if (!JARVIS.voiceEnabled) return;
+    if (JARVIS.isSpeaking) return;
 
-    JARVIS.recognitionStarting = false;
+    if (JARVIS.voiceTimer) {
+        clearTimeout(JARVIS.voiceTimer);
+    }
 
-    JARVIS.voiceActive = false;
+    // Keep listening for the wake phrase during standby.
+    JARVIS.voiceTimer = setTimeout(() => {
+        startVoiceRecognition();
+    }, 1200);
+}
 
-    if (!transcript || !transcript.trim()) {
 
+/* =========================================
+   STANDBY & WAKE COMMANDS
+========================================= */
+
+if (typeof JARVIS.isInStandby === "undefined") {
+    JARVIS.isInStandby = false;
+}
+
+
+function isStandbyCommand(message) {
+    return /\b(go to standby|enter standby|standby|stand by|sleep|go to sleep|power down|stop listening)\b/i
+        .test(message);
+}
+
+
+function isWakeCommand(message) {
+    return /\b(wake up|wake up jarvis|wake|come back online|resume operation)\b/i
+        .test(message);
+}
+
+
+function enterJarvisStandby() {
+    JARVIS.isInStandby = true;
+
+    // Stop any ongoing speech immediately.
+    stopCurrentAudio();
+
+    // Cancel pending recognition timer.
+    if (JARVIS.voiceTimer) {
+        clearTimeout(JARVIS.voiceTimer);
+        JARVIS.voiceTimer = null;
+    }
+
+    if (typeof setStatus === "function") {
+        setStatus("● JARVIS IN STANDBY");
+    }
+
+    console.log("JARVIS entered standby.");
+
+    // Keep microphone recognition active for wake commands.
+    scheduleVoiceRecognition();
+}
+
+
+function wakeJarvis() {
+    if (!JARVIS.isInStandby) return;
+
+    JARVIS.isInStandby = false;
+
+    if (typeof setStatus === "function") {
+        setStatus("● JARVIS ONLINE");
+    }
+
+    console.log("JARVIS awakened.");
+
+    speakWithFishAudio("I'm back online, Sir.");
+}
+
+
+/* =========================================
+   NATIVE SPEECH CALLBACKS
+========================================= */
+
+window.onNativeSpeechResult = function (recognizedText) {
+    if (!recognizedText) {
         scheduleVoiceRecognition();
+        return;
+    }
+
+    const message = String(recognizedText).trim();
+
+    if (!message) {
+        scheduleVoiceRecognition();
+        return;
+    }
+
+    // STANDBY MODE:
+    // Only accept wake commands.
+    if (JARVIS.isInStandby) {
+
+        if (isWakeCommand(message)) {
+            wakeJarvis();
+        } else {
+            scheduleVoiceRecognition();
+        }
 
         return;
-
     }
 
-    const input = document.getElementById(
-        "command-input"
-    );
-
-    if (!input) {
-
-        scheduleVoiceRecognition();
-
+    // Detect standby commands.
+    if (isStandbyCommand(message)) {
+        enterJarvisStandby();
         return;
-
     }
 
-    input.value = transcript.trim();
+    if (typeof setStatus === "function") {
+        setStatus("● VOICE COMMAND RECEIVED");
+    }
 
-    sendCommand();
-
+    if (typeof sendCommand === "function") {
+        sendCommand(message);
+    }
 };
 
-// ==================================================
-// NATIVE SPEECH STATUS
-// ==================================================
 
-window.onNativeSpeechStatus = function(status) {
+window.onNativeSpeechStatus = function (status) {
+    console.log("Native speech status:", status);
 
-    console.log(
-        "NATIVE VOICE STATUS:",
-        status
-    );
-
-    const state = String(status).toUpperCase();
-
-    if (state.includes("LISTEN")) {
-
-        JARVIS.recognitionStarting = false;
-
-        JARVIS.voiceActive = true;
-
-        updateText("voice-status", "LISTENING");
-
+    if (typeof setStatus === "function") {
+        setStatus("● " + String(status).toUpperCase());
     }
-
-    if (state.includes("PROCESS")) {
-
-        JARVIS.recognitionStarting = false;
-
-        JARVIS.voiceActive = false;
-
-        updateText("voice-status", "PROCESSING");
-
-    }
-
 };
 
-// ==================================================
-// NATIVE SPEECH ERROR
-// ==================================================
 
-window.onNativeSpeechError = function(message) {
+window.onNativeSpeechError = function (error) {
+    console.error("Native speech error:", error);
 
+    if (typeof setStatus === "function") {
+        setStatus(
+            JARVIS.isInStandby
+                ? "● JARVIS IN STANDBY"
+                : "● VOICE INPUT ERROR"
+        );
+    }
+
+    scheduleVoiceRecognition();
+};
+
+
+/* =========================================
+   ANDROID DEVICE CALLBACKS
+========================================= */
+
+window.onDeviceResult = function (result) {
+    console.log("Device result:", result);
+
+    if (typeof addMessage === "function") {
+        addMessage("JARVIS", String(result));
+    }
+};
+
+
+window.onDeviceError = function (error) {
+    console.error("Device error:", error);
+
+    if (typeof addMessage === "function") {
+        addMessage(
+            "JARVIS",
+            "I couldn't complete that device command. " + String(error)
+        );
+    }
+};
+
+
+window.onDeviceContactsResult = function (contacts) {
+    console.log("Contacts result:", contacts);
+
+    if (typeof addMessage === "function") {
+        addMessage(
+            "JARVIS",
+            Array.isArray(contacts) && contacts.length
+                ? "Contact search completed."
+                : "No matching contacts were found."
+        );
+    }
+};
+
+
+/* =========================================
+   GLOBAL ERROR REPORTING
+========================================= */
+
+window.addEventListener("error", function (event) {
     console.error(
-        "NATIVE SPEECH ERROR:",
-        message
-    );
-
-    JARVIS.recognitionStarting = false;
-
-    JARVIS.voiceActive = false;
-
-    updateText(
-        "voice-status",
-        "VOICE ERROR"
-    );
-
-    if (JARVIS.voiceRequested) {
-
-        scheduleVoiceRecognition();
-
-    }
-
-};
-
-// ==================================================
-// ANDROID DEVICE RESULT
-// ==================================================
-
-window.onDeviceResult = function(message) {
-
-    console.log(
-        "ANDROID DEVICE RESULT:",
-        message
-    );
-
-    addMessage(
-        "JARVIS",
-        message,
-        "jarvis-message"
-    );
-
-    saveConversation(
-        "assistant",
-        message
-    );
-
-};
-
-// ==================================================
-// ANDROID DEVICE ERROR
-// ==================================================
-
-window.onDeviceError = function(message) {
-
-    console.error(
-        "ANDROID DEVICE ERROR:",
-        message
-    );
-
-    addMessage(
-        "JARVIS",
-        message,
-        "jarvis-message"
-    );
-
-    saveConversation(
-        "assistant",
-        message
-    );
-
-};
-
-// ==================================================
-// ANDROID CONTACT RESULTS
-// ==================================================
-
-window.onDeviceContactsResult = function(contacts) {
-
-    if (!Array.isArray(contacts)) return;
-
-    JARVIS.pendingContacts = contacts;
-
-    const conversation = document.getElementById(
-        "conversation"
-    );
-
-    if (!conversation) return;
-
-    const panel = document.createElement("div");
-
-    panel.style.cssText = `
-        background:#061a30;
-        border:1px solid #00cfff;
-        border-radius:10px;
-        padding:12px;
-        margin:12px 0;
-    `;
-
-    const heading = document.createElement("p");
-
-    heading.textContent = "CONTACT SEARCH RESULTS";
-
-    heading.style.cssText = `
-        color:#00eaff;
-        font-weight:bold;
-    `;
-
-    panel.appendChild(heading);
-
-    if (contacts.length === 0) {
-
-        const empty = document.createElement("p");
-
-        empty.textContent = "No matching contacts found.";
-
-        panel.appendChild(empty);
-
-    }
-
-    contacts.forEach(contact => {
-
-        const row = document.createElement("div");
-
-        row.style.cssText = `
-            background:#0a2035;
-            border:1px solid #164c70;
-            border-radius:7px;
-            padding:10px;
-            margin:8px 0;
-        `;
-
-        const details = document.createElement("p");
-
-        details.textContent =
-            contact.name + " — " + contact.number;
-
-        details.style.cssText = `
-            color:#e8faff;
-            overflow-wrap:anywhere;
-        `;
-
-        const callButton = document.createElement("button");
-
-        callButton.textContent = "OPEN DIALER";
-
-        callButton.style.cssText = `
-            background:#082b45;
-            border:1px solid #00cfff;
-            color:#e8faff;
-            padding:10px;
-            border-radius:7px;
-            width:100%;
-            cursor:pointer;
-        `;
-
-        callButton.addEventListener("click", () => {
-
-            if (
-                window.AndroidVoice &&
-                typeof window.AndroidVoice.callContact === "function"
-            ) {
-
-                window.AndroidVoice.callContact(
-                    contact.name
-                );
-
-            }
-
-        });
-
-        row.appendChild(details);
-        row.appendChild(callButton);
-
-        panel.appendChild(row);
-
-    });
-
-    conversation.appendChild(panel);
-
-    conversation.scrollTop =
-        conversation.scrollHeight;
-
-};
-
-// ==================================================
-// GLOBAL ERROR REPORTING
-// ==================================================
-
-window.addEventListener("error", event => {
-
-    console.error(
-        "JARVIS JAVASCRIPT ERROR:",
+        "JARVIS system error:",
         event.message,
         event.filename,
         event.lineno
     );
-
 });
 
-window.addEventListener("unhandledrejection", event => {
 
+window.addEventListener("unhandledrejection", function (event) {
     console.error(
-        "JARVIS ASYNC ERROR:",
+        "JARVIS asynchronous error:",
         event.reason
     );
-
 });
 
-// ==================================================
-// FINAL SYSTEM MESSAGE
-// ==================================================
+
+/* =========================================
+   SYSTEM INITIALIZATION
+========================================= */
+
+initializeAudio();
 
 console.log(
-    "JARVIS CORE 7.0 — PROJECT NIGHTFALL LOADED"
+    "JARVIS CORE 7.0 — PROJECT NIGHTFALL"
+);
+
+console.log(
+    "Frontend initialization completed."
+);
+
+console.log(
+    "AI: Groq | Search: Tavily | Voice: Fish Audio"
+);
+
+console.log(
+    "Standby system: INITIALIZED"
+);
+
+console.log(
+    "Creator: Jafar Muhammad Lawal"
 );
