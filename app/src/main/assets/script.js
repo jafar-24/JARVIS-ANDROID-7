@@ -55,12 +55,14 @@ const JARVIS = {
     audioContext: null,
     audioSource: null,
     audioUnlocked: false,
+    audioPlaybackResolve: null,
 
     history: [],
     memories: [],
     tasks: [],
 
-    currentModule: null
+    currentModule: null,
+    pendingContacts: []
 
 };
 
@@ -618,6 +620,298 @@ function getMemoryContext() {
 }
 
 // ==================================================
+// LOCAL REPLY
+// ==================================================
+
+function localReply(message) {
+
+    addMessage(
+        "JARVIS",
+        message,
+        "jarvis-message"
+    );
+
+    saveConversation(
+        "assistant",
+        message
+    );
+
+    if (JARVIS.voiceRequested) {
+
+        speakWithFishAudio(message).then(() => {
+
+            scheduleVoiceRecognition();
+
+        });
+
+    }
+
+}
+
+// ==================================================
+// ANDROID DEVICE BRIDGE CHECK
+// ==================================================
+
+function androidBridgeAvailable(method) {
+
+    return !!(
+        window.AndroidVoice &&
+        typeof window.AndroidVoice[method] === "function"
+    );
+
+}
+
+// ==================================================
+// DEVICE COMMAND EXECUTION
+// ==================================================
+
+function executeDeviceCommand(method, argument) {
+
+    if (!androidBridgeAvailable(method)) {
+
+        localReply(
+            "The Android device-control bridge is unavailable. Please check the installed application version."
+        );
+
+        return true;
+
+    }
+
+    try {
+
+        window.AndroidVoice[method](argument);
+
+    } catch (error) {
+
+        console.error("DEVICE COMMAND ERROR:", error);
+
+        localReply(
+            "I could not execute that device command."
+        );
+
+    }
+
+    return true;
+
+}
+
+// ==================================================
+// DEVICE COMMAND DETECTION
+// ==================================================
+
+function handleDeviceCommand(message) {
+
+    const text = message
+        .trim()
+        .replace(/[.!?]+$/g, "");
+
+    const lower = text.toLowerCase();
+
+    // OPEN APPLICATIONS
+
+    const appMatch = lower.match(
+        /^(?:please\s+)?(?:open|launch|start|run)\s+(youtube|tiktok|whatsapp|chrome)(?:\s+app)?$/
+    );
+
+    if (appMatch) {
+
+        const app = appMatch[1];
+
+        return executeDeviceCommand(
+            "openApp",
+            app
+        );
+
+    }
+
+    // YOUTUBE SEARCH
+
+    const youtubeMatch = text.match(
+        /^(?:please\s+)?(?:search|find|look)\s+(?:on\s+)?youtube\s+(?:for\s+)?(.+)$/i
+    );
+
+    if (youtubeMatch) {
+
+        return executeDeviceCommand(
+            "searchYouTube",
+            youtubeMatch[1].trim()
+        );
+
+    }
+
+    // GOOGLE SEARCH
+
+    const googleMatch = text.match(
+        /^(?:please\s+)?(?:search|find|look)\s+(?:on\s+)?google\s+(?:for\s+)?(.+)$/i
+    );
+
+    if (googleMatch) {
+
+        return executeDeviceCommand(
+            "searchGoogle",
+            googleMatch[1].trim()
+        );
+
+    }
+
+    // GENERAL WEB SEARCH
+
+    const webMatch = text.match(
+        /^(?:please\s+)?(?:search the web|search online|search the internet|search web)\s+(?:for\s+)?(.+)$/i
+    );
+
+    if (webMatch) {
+
+        return executeDeviceCommand(
+            "searchGoogle",
+            webMatch[1].trim()
+        );
+
+    }
+
+    // OPEN WEBSITE
+
+    const websiteMatch = text.match(
+        /^(?:please\s+)?(?:open|visit|go to)\s+(?:the\s+)?(?:website\s+)?([a-z0-9.-]+\.[a-z]{2,}(?:\/[^\s]*)?)$/i
+    );
+
+    if (websiteMatch) {
+
+        return executeDeviceCommand(
+            "openWebsite",
+            websiteMatch[1]
+        );
+
+    }
+
+    // CONTACT SEARCH
+
+    const contactMatch = text.match(
+        /^(?:please\s+)?(?:find|search for|search|look up)\s+(?:the\s+)?contact\s+(.+)$/i
+    );
+
+    if (contactMatch) {
+
+        return executeDeviceCommand(
+            "searchContacts",
+            contactMatch[1].trim()
+        );
+
+    }
+
+    // CALL CONTACT
+
+    const callMatch = text.match(
+        /^(?:please\s+)?(?:call|dial)\s+(.+)$/i
+    );
+
+    if (callMatch) {
+
+        return executeDeviceCommand(
+            "callContact",
+            callMatch[1].trim()
+        );
+
+    }
+
+    // BLUETOOTH SETTINGS
+
+    if (
+        /\b(bluetooth)\b/.test(lower) &&
+        /\b(open|settings|turn on|turn off|enable|disable)\b/.test(lower)
+    ) {
+
+        localReply(
+            "Opening Bluetooth settings. You can change Bluetooth there."
+        );
+
+        return executeDeviceCommand(
+            "openSettings",
+            "bluetooth"
+        );
+
+    }
+
+    // WI-FI SETTINGS
+
+    if (
+        /\b(wi-?fi)\b/.test(lower) &&
+        /\b(open|settings|turn on|turn off|enable|disable)\b/.test(lower)
+    ) {
+
+        localReply(
+            "Opening Wi-Fi settings. You can change Wi-Fi there."
+        );
+
+        return executeDeviceCommand(
+            "openSettings",
+            "wifi"
+        );
+
+    }
+
+    // MOBILE DATA SETTINGS
+
+    if (
+        /\b(mobile data|mobile network|cellular data)\b/.test(lower) &&
+        /\b(open|settings|turn on|turn off|enable|disable)\b/.test(lower)
+    ) {
+
+        localReply(
+            "Opening mobile network settings. Android restricts direct mobile-data switching for ordinary apps."
+        );
+
+        return executeDeviceCommand(
+            "openSettings",
+            "mobile data"
+        );
+
+    }
+
+    // GENERAL SETTINGS
+
+    if (
+        /^(?:please\s+)?(?:open|show)\s+(?:my\s+)?phone settings$/i.test(text)
+    ) {
+
+        return executeDeviceCommand(
+            "openSettings",
+            "general"
+        );
+
+    }
+
+    // SOUND SETTINGS
+
+    if (
+        /^(?:please\s+)?open sound settings$/i.test(text)
+    ) {
+
+        return executeDeviceCommand(
+            "openSettings",
+            "sound"
+        );
+
+    }
+
+    // DISPLAY SETTINGS
+
+    if (
+        /^(?:please\s+)?open display settings$/i.test(text)
+    ) {
+
+        return executeDeviceCommand(
+            "openSettings",
+            "display"
+        );
+
+    }
+
+    return false;
+
+}
+
+// ==================================================
 // CHAT ENGINE
 // ==================================================
 
@@ -633,13 +927,28 @@ async function sendCommand() {
 
     if (!message) return;
 
-    addMessage("SIR", message, "user-message");
+    addMessage(
+        "SIR",
+        message,
+        "user-message"
+    );
 
     input.value = "";
 
-    saveConversation("user", message);
+    saveConversation(
+        "user",
+        message
+    );
+
+    // MEMORY COMMANDS
 
     if (handleMemoryCommand(message)) {
+        return;
+    }
+
+    // ANDROID DEVICE COMMANDS
+
+    if (handleDeviceCommand(message)) {
         return;
     }
 
@@ -738,9 +1047,12 @@ async function sendCommand() {
 
         console.error("JARVIS AI ERROR:", error);
 
+        const errorReply =
+            "I'm having trouble connecting to my AI service. Please try again.";
+
         addMessage(
             "JARVIS",
-            "I'm having trouble connecting to my AI service. Please try again.",
+            errorReply,
             "jarvis-message"
         );
 
@@ -1241,6 +1553,14 @@ function handleMemoryCommand(message) {
 
         saveConversation("assistant", reply);
 
+        if (JARVIS.voiceRequested) {
+
+            speakWithFishAudio(reply).then(() => {
+                scheduleVoiceRecognition();
+            });
+
+        }
+
         return true;
 
     }
@@ -1256,6 +1576,14 @@ function handleMemoryCommand(message) {
         addMessage("JARVIS", result, "jarvis-message");
 
         saveConversation("assistant", result);
+
+        if (JARVIS.voiceRequested) {
+
+            speakWithFishAudio(result).then(() => {
+                scheduleVoiceRecognition();
+            });
+
+        }
 
         return true;
 
@@ -1511,6 +1839,7 @@ function renderSecurityModule(container) {
     );
 
 }
+
 // ==================================================
 // AUDIO INITIALIZATION
 // ==================================================
@@ -1580,13 +1909,17 @@ async function speakWithFishAudio(text) {
         return;
     }
 
+    // Stop microphone recognition before speaking.
+    stopVoiceRecognition();
+
+    // Stop any previous audio before starting new playback.
+    stopCurrentAudio();
+
+    JARVIS.speaking = true;
+
+    updateText("voice-status", "SPEAKING");
+
     try {
-
-        JARVIS.speaking = true;
-
-        updateText("voice-status", "SPEAKING");
-
-        stopCurrentAudio();
 
         const response = await fetch(
             JARVIS_API + "/api/voice",
@@ -1625,6 +1958,15 @@ async function speakWithFishAudio(text) {
             audioData
         );
 
+        // Voice may have been switched off while fetching audio.
+        if (!JARVIS.voiceRequested) {
+
+            JARVIS.speaking = false;
+
+            return;
+
+        }
+
         const source = context.createBufferSource();
 
         source.buffer = audioBuffer;
@@ -1633,26 +1975,56 @@ async function speakWithFishAudio(text) {
 
         JARVIS.audioSource = source;
 
-        source.onended = () => {
+        // Wait until playback actually finishes.
+        await new Promise(resolve => {
 
-            if (JARVIS.audioSource === source) {
+            let completed = false;
 
-                JARVIS.audioSource = null;
+            const finishPlayback = () => {
+
+                if (completed) return;
+
+                completed = true;
+
+                if (JARVIS.audioSource === source) {
+                    JARVIS.audioSource = null;
+                }
 
                 JARVIS.speaking = false;
 
-                updateText(
-                    "voice-status",
-                    JARVIS.voiceRequested
-                        ? "LISTENING"
-                        : "STANDBY"
-                );
+                JARVIS.audioPlaybackResolve = null;
+
+                resolve();
+
+            };
+
+            JARVIS.audioPlaybackResolve = finishPlayback;
+
+            source.onended = finishPlayback;
+
+            try {
+
+                source.start(0);
+
+            } catch (error) {
+
+                finishPlayback();
+
+                throw error;
 
             }
 
-        };
+        });
 
-        source.start(0);
+        if (JARVIS.voiceRequested) {
+
+            updateText("voice-status", "LISTENING");
+
+        } else {
+
+            updateText("voice-status", "STANDBY");
+
+        }
 
     } catch (error) {
 
@@ -1672,22 +2044,41 @@ async function speakWithFishAudio(text) {
 
 function stopCurrentAudio() {
 
-    if (JARVIS.audioSource) {
+    const source = JARVIS.audioSource;
+
+    JARVIS.audioSource = null;
+
+    if (source) {
 
         try {
-            JARVIS.audioSource.stop();
-        } catch (error) {}
 
-        JARVIS.audioSource.disconnect();
+            source.onended = null;
 
-        JARVIS.audioSource = null;
+            source.stop();
+
+            source.disconnect();
+
+        } catch (error) {
+
+            console.warn("AUDIO STOP:", error);
+
+        }
 
     }
 
     JARVIS.speaking = false;
 
-}
+    if (JARVIS.audioPlaybackResolve) {
 
+        const resolve = JARVIS.audioPlaybackResolve;
+
+        JARVIS.audioPlaybackResolve = null;
+
+        resolve();
+
+    }
+
+}
 // ==================================================
 // VOICE TOGGLE
 // ==================================================
@@ -1696,11 +2087,12 @@ async function toggleVoice() {
 
     if (JARVIS.voiceRequested) {
 
+        JARVIS.voiceRequested = false;
+
         stopVoiceRecognition();
 
         stopCurrentAudio();
 
-        JARVIS.voiceRequested = false;
         JARVIS.voiceActive = false;
 
         updateText("voice-status", "STANDBY");
@@ -1714,7 +2106,7 @@ async function toggleVoice() {
     if (!unlocked) {
 
         console.warn(
-            "Audio could not be unlocked."
+            "Audio could not be unlocked. Voice output may be unavailable."
         );
 
     }
@@ -1737,7 +2129,8 @@ function startVoiceRecognition() {
         !JARVIS.voiceRequested ||
         JARVIS.processing ||
         JARVIS.speaking ||
-        JARVIS.recognitionStarting
+        JARVIS.recognitionStarting ||
+        JARVIS.voiceActive
     ) {
         return;
     }
@@ -1761,8 +2154,6 @@ function startVoiceRecognition() {
 
         JARVIS.recognitionStarting = true;
 
-        JARVIS.voiceActive = true;
-
         window.AndroidVoice.startListening();
 
     } catch (error) {
@@ -1776,6 +2167,8 @@ function startVoiceRecognition() {
         JARVIS.voiceActive = false;
 
         updateText("voice-status", "VOICE ERROR");
+
+        scheduleVoiceRecognition();
 
     }
 
@@ -1801,9 +2194,16 @@ function stopVoiceRecognition() {
     ) {
 
         try {
+
             window.AndroidVoice.stopListening();
+
         } catch (error) {
-            console.error(error);
+
+            console.error(
+                "VOICE STOP ERROR:",
+                error
+            );
+
         }
 
     }
@@ -1818,21 +2218,32 @@ function scheduleVoiceRecognition() {
 
     clearTimeout(JARVIS.recognitionTimer);
 
+    JARVIS.recognitionTimer = null;
+
     if (!JARVIS.voiceRequested) return;
 
     JARVIS.recognitionTimer = setTimeout(() => {
 
-        if (
-            JARVIS.voiceRequested &&
-            !JARVIS.processing &&
-            !JARVIS.speaking
-        ) {
+        if (!JARVIS.voiceRequested) return;
 
-            startVoiceRecognition();
+        if (JARVIS.processing || JARVIS.speaking) {
+
+            scheduleVoiceRecognition();
+
+            return;
 
         }
 
-    }, 900);
+        if (
+            JARVIS.voiceActive ||
+            JARVIS.recognitionStarting
+        ) {
+            return;
+        }
+
+        startVoiceRecognition();
+
+    }, 600);
 
 }
 
@@ -1858,7 +2269,13 @@ window.onNativeSpeechResult = function(transcript) {
         "command-input"
     );
 
-    if (!input) return;
+    if (!input) {
+
+        scheduleVoiceRecognition();
+
+        return;
+
+    }
 
     input.value = transcript.trim();
 
@@ -1879,10 +2296,7 @@ window.onNativeSpeechStatus = function(status) {
 
     const state = String(status).toUpperCase();
 
-    if (
-        state.includes("START") ||
-        state.includes("LISTEN")
-    ) {
+    if (state.includes("LISTEN")) {
 
         JARVIS.recognitionStarting = false;
 
@@ -1892,24 +2306,13 @@ window.onNativeSpeechStatus = function(status) {
 
     }
 
-    if (
-        state.includes("END") ||
-        state.includes("STOP")
-    ) {
+    if (state.includes("PROCESS")) {
 
         JARVIS.recognitionStarting = false;
 
         JARVIS.voiceActive = false;
 
-        if (
-            JARVIS.voiceRequested &&
-            !JARVIS.processing &&
-            !JARVIS.speaking
-        ) {
-
-            scheduleVoiceRecognition();
-
-        }
+        updateText("voice-status", "PROCESSING");
 
     }
 
@@ -1940,6 +2343,166 @@ window.onNativeSpeechError = function(message) {
         scheduleVoiceRecognition();
 
     }
+
+};
+
+// ==================================================
+// ANDROID DEVICE RESULT
+// ==================================================
+
+window.onDeviceResult = function(message) {
+
+    console.log(
+        "ANDROID DEVICE RESULT:",
+        message
+    );
+
+    addMessage(
+        "JARVIS",
+        message,
+        "jarvis-message"
+    );
+
+    saveConversation(
+        "assistant",
+        message
+    );
+
+};
+
+// ==================================================
+// ANDROID DEVICE ERROR
+// ==================================================
+
+window.onDeviceError = function(message) {
+
+    console.error(
+        "ANDROID DEVICE ERROR:",
+        message
+    );
+
+    addMessage(
+        "JARVIS",
+        message,
+        "jarvis-message"
+    );
+
+    saveConversation(
+        "assistant",
+        message
+    );
+
+};
+
+// ==================================================
+// ANDROID CONTACT RESULTS
+// ==================================================
+
+window.onDeviceContactsResult = function(contacts) {
+
+    if (!Array.isArray(contacts)) return;
+
+    JARVIS.pendingContacts = contacts;
+
+    const conversation = document.getElementById(
+        "conversation"
+    );
+
+    if (!conversation) return;
+
+    const panel = document.createElement("div");
+
+    panel.style.cssText = `
+        background:#061a30;
+        border:1px solid #00cfff;
+        border-radius:10px;
+        padding:12px;
+        margin:12px 0;
+    `;
+
+    const heading = document.createElement("p");
+
+    heading.textContent = "CONTACT SEARCH RESULTS";
+
+    heading.style.cssText = `
+        color:#00eaff;
+        font-weight:bold;
+    `;
+
+    panel.appendChild(heading);
+
+    if (contacts.length === 0) {
+
+        const empty = document.createElement("p");
+
+        empty.textContent = "No matching contacts found.";
+
+        panel.appendChild(empty);
+
+    }
+
+    contacts.forEach(contact => {
+
+        const row = document.createElement("div");
+
+        row.style.cssText = `
+            background:#0a2035;
+            border:1px solid #164c70;
+            border-radius:7px;
+            padding:10px;
+            margin:8px 0;
+        `;
+
+        const details = document.createElement("p");
+
+        details.textContent =
+            contact.name + " — " + contact.number;
+
+        details.style.cssText = `
+            color:#e8faff;
+            overflow-wrap:anywhere;
+        `;
+
+        const callButton = document.createElement("button");
+
+        callButton.textContent = "OPEN DIALER";
+
+        callButton.style.cssText = `
+            background:#082b45;
+            border:1px solid #00cfff;
+            color:#e8faff;
+            padding:10px;
+            border-radius:7px;
+            width:100%;
+            cursor:pointer;
+        `;
+
+        callButton.addEventListener("click", () => {
+
+            if (
+                window.AndroidVoice &&
+                typeof window.AndroidVoice.callContact === "function"
+            ) {
+
+                window.AndroidVoice.callContact(
+                    contact.name
+                );
+
+            }
+
+        });
+
+        row.appendChild(details);
+        row.appendChild(callButton);
+
+        panel.appendChild(row);
+
+    });
+
+    conversation.appendChild(panel);
+
+    conversation.scrollTop =
+        conversation.scrollHeight;
 
 };
 
