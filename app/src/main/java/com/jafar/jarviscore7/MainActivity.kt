@@ -77,7 +77,6 @@ class MainActivity : Activity() {
                 databaseEnabled = true
                 allowFileAccess = true
                 allowContentAccess = false
-
                 mediaPlaybackRequiresUserGesture = false
             }
 
@@ -224,9 +223,7 @@ class MainActivity : Activity() {
                     val launcherIntent = Intent(
                         Intent.ACTION_MAIN
                     ).apply {
-                        addCategory(
-                            Intent.CATEGORY_LAUNCHER
-                        )
+                        addCategory(Intent.CATEGORY_LAUNCHER)
                     }
 
                     val activities =
@@ -278,9 +275,7 @@ class MainActivity : Activity() {
                     }
 
                     val prefixMatches = applications.filter {
-                        val label = normalizeAppName(it.first)
-
-                        label.startsWith(requested)
+                        normalizeAppName(it.first).startsWith(requested)
                     }
 
                     val containsMatches = applications.filter {
@@ -332,9 +327,7 @@ class MainActivity : Activity() {
                         Intent.ACTION_MAIN
                     ).apply {
 
-                        addCategory(
-                            Intent.CATEGORY_LAUNCHER
-                        )
+                        addCategory(Intent.CATEGORY_LAUNCHER)
 
                         setClassName(
                             selected.second,
@@ -354,11 +347,7 @@ class MainActivity : Activity() {
 
                 } catch (error: Exception) {
 
-                    Log.e(
-                        TAG,
-                        "Application launch failed",
-                        error
-                    )
+                    Log.e(TAG, "Application launch failed", error)
 
                     notifyDeviceError(
                         "Unable to open $requestedName."
@@ -381,9 +370,7 @@ class MainActivity : Activity() {
                     val launcherIntent = Intent(
                         Intent.ACTION_MAIN
                     ).apply {
-                        addCategory(
-                            Intent.CATEGORY_LAUNCHER
-                        )
+                        addCategory(Intent.CATEGORY_LAUNCHER)
                     }
 
                     val activities =
@@ -424,11 +411,7 @@ class MainActivity : Activity() {
 
                 } catch (error: Exception) {
 
-                    Log.e(
-                        TAG,
-                        "Application discovery failed",
-                        error
-                    )
+                    Log.e(TAG, "Application discovery failed", error)
 
                     notifyDeviceError(
                         "Unable to retrieve installed applications."
@@ -471,9 +454,7 @@ class MainActivity : Activity() {
                         Intent.ACTION_VIEW,
                         Uri.parse(url)
                     ).apply {
-                        setPackage(
-                            "com.google.android.youtube"
-                        )
+                        setPackage("com.google.android.youtube")
                     }
 
                     try {
@@ -552,6 +533,7 @@ class MainActivity : Activity() {
                 }
             }
         }
+
         // ======================================
         // OPEN WEBSITE
         // ======================================
@@ -600,10 +582,7 @@ class MainActivity : Activity() {
                     }
 
                     startActivity(
-                        Intent(
-                            Intent.ACTION_VIEW,
-                            uri
-                        )
+                        Intent(Intent.ACTION_VIEW, uri)
                     )
 
                     notifyDeviceResult(
@@ -666,9 +645,7 @@ class MainActivity : Activity() {
 
                 try {
 
-                    startActivity(
-                        Intent(action)
-                    )
+                    startActivity(Intent(action))
 
                     notifyDeviceResult(
                         "Opening $settingName settings."
@@ -682,7 +659,6 @@ class MainActivity : Activity() {
                 }
             }
         }
-
         // ======================================
         // CONTACT SEARCH
         // ======================================
@@ -832,19 +808,13 @@ class MainActivity : Activity() {
                     val number =
                         cursor.getString(numberIndex) ?: continue
 
-                    results.add(
-                        Pair(name, number)
-                    )
+                    results.add(Pair(name, number))
                 }
             }
 
         } catch (error: Exception) {
 
-            Log.e(
-                TAG,
-                "Contact search failed",
-                error
-            )
+            Log.e(TAG, "Contact search failed", error)
         }
 
         return results
@@ -896,10 +866,7 @@ class MainActivity : Activity() {
         }
 
         val exactMatches = contacts.filter {
-            it.first.equals(
-                name,
-                ignoreCase = true
-            )
+            it.first.equals(name, ignoreCase = true)
         }
 
         val selected = when {
@@ -955,14 +922,12 @@ class MainActivity : Activity() {
     }
 
     // ==========================================
-    // NATIVE SPEECH RECOGNITION
+    // NATIVE MULTILINGUAL SPEECH RECOGNITION
     // ==========================================
 
     private fun startNativeRecognition() {
 
-        if (
-            !SpeechRecognizer.isRecognitionAvailable(this)
-        ) {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
 
             notifyJavascriptError(
                 "Speech recognition service is unavailable."
@@ -993,7 +958,9 @@ class MainActivity : Activity() {
                         )
                     }
 
-                    override fun onBeginningOfSpeech() {}
+                    override fun onBeginningOfSpeech() {
+                        notifyJavascriptStatus("LISTENING")
+                    }
 
                     override fun onRmsChanged(
                         rmsdB: Float
@@ -1032,7 +999,7 @@ class MainActivity : Activity() {
                                 "Speech recognition network timeout."
 
                             SpeechRecognizer.ERROR_NO_MATCH ->
-                                "I couldn't understand that. Please try again."
+                                "I couldn't recognise those words. Please try again."
 
                             SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
                                 "Speech recognition is busy. Please try again."
@@ -1066,9 +1033,7 @@ class MainActivity : Activity() {
 
                         if (!transcript.isNullOrBlank()) {
 
-                            notifyJavascriptResult(
-                                transcript
-                            )
+                            notifyJavascriptResult(transcript)
 
                         } else {
 
@@ -1080,7 +1045,23 @@ class MainActivity : Activity() {
 
                     override fun onPartialResults(
                         partialResults: Bundle?
-                    ) {}
+                    ) {
+
+                        val matches =
+                            partialResults?.getStringArrayList(
+                                SpeechRecognizer.RESULTS_RECOGNITION
+                            )
+
+                        val partial =
+                            matches?.firstOrNull()?.trim()
+
+                        if (!partial.isNullOrBlank()) {
+
+                            notifyJavascriptStatus(
+                                "PROCESSING"
+                            )
+                        }
+                    }
 
                     override fun onEvent(
                         eventType: Int,
@@ -1098,24 +1079,19 @@ class MainActivity : Activity() {
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
 
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE,
-                    "en-NG"
-                )
-
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE,
-                    "en-NG"
-                )
+                // MULTILINGUAL CONFIGURATION:
+                // Do not force en-NG, en-US, or Hausa.
+                // The installed recognition service chooses
+                // its configured language.
 
                 putExtra(
                     RecognizerIntent.EXTRA_PARTIAL_RESULTS,
-                    false
+                    true
                 )
 
                 putExtra(
                     RecognizerIntent.EXTRA_MAX_RESULTS,
-                    1
+                    5
                 )
 
                 putExtra(
