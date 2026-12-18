@@ -354,7 +354,6 @@ body {
     color: var(--cyan);
     letter-spacing: 2px;
 }
-
 /* OPERATION BUTTONS */
 
 .control-button {
@@ -509,6 +508,107 @@ body {
     cursor: pointer;
 }
 
+/* VISION INTELLIGENCE */
+
+.vision-workspace {
+    position: relative;
+    z-index: 3;
+    width: 92%;
+    max-width: 850px;
+    margin: 25px auto;
+    padding: 22px;
+    min-width: 0;
+}
+
+.vision-workspace[hidden] {
+    display: none !important;
+}
+
+.vision-information {
+    margin: 15px 0 20px;
+}
+
+.vision-information h2 {
+    font-family: 'Orbitron', sans-serif;
+    color: var(--cyan);
+    font-size: 13px;
+    letter-spacing: 1px;
+    margin-bottom: 12px;
+}
+
+.vision-information p {
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+.vision-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 20px 0;
+}
+
+.vision-controls .control-button {
+    min-height: 55px;
+    margin: 0;
+    padding: 14px;
+    font-size: 9px;
+}
+
+.vision-result-panel {
+    padding: 16px;
+    margin-top: 20px;
+    background: rgba(0, 8, 22, 0.7);
+    border: 1px solid var(--border);
+}
+
+.vision-output {
+    margin-top: 20px;
+}
+
+.vision-output h3 {
+    font-family: 'Orbitron', sans-serif;
+    color: var(--cyan);
+    font-size: 10px;
+    letter-spacing: 1px;
+    margin-bottom: 12px;
+}
+
+#vision-results {
+    min-height: 70px;
+    max-height: 240px;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    padding: 14px;
+    background: rgba(0, 20, 38, 0.8);
+    border: 1px solid rgba(0, 225, 255, 0.12);
+    color: #a8edff;
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+.vision-footer {
+    display: flex;
+    gap: 12px;
+    margin-top: 18px;
+}
+
+.vision-footer .control-button {
+    flex: 1;
+    justify-content: center;
+    text-align: center;
+    min-height: 45px;
+}
+
+#vision-camera-status {
+    color: #ffbd55;
+}
+
+#vision-active-mode {
+    color: var(--cyan);
+}
+
 /* ANIMATIONS */
 
 @keyframes rotateOne {
@@ -546,7 +646,6 @@ body {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.3; }
 }
-
 /* MOBILE LAYOUT */
 
 @media (max-width: 650px) {
@@ -694,6 +793,49 @@ body {
         font-size: 7px;
         margin-top: 18px;
     }
+
+    /* MOBILE VISION */
+
+    .vision-workspace {
+        width: 94%;
+        padding: 17px 13px;
+        margin: 20px auto;
+    }
+
+    .vision-information h2 {
+        font-size: 11px;
+    }
+
+    .vision-information p {
+        font-size: 13px;
+    }
+
+    .vision-controls {
+        gap: 8px;
+    }
+
+    .vision-controls .control-button {
+        font-size: 7px;
+        padding: 12px 8px;
+        min-height: 52px;
+    }
+
+    .vision-result-panel {
+        padding: 12px;
+    }
+
+    #vision-results {
+        font-size: 13px;
+    }
+
+    .vision-footer {
+        gap: 8px;
+    }
+
+    .vision-footer .control-button {
+        font-size: 7px;
+        padding: 10px 5px;
+    }
 }
 
 /* SMALL PHONES */
@@ -732,5 +874,27 @@ body {
     .command-input button {
         min-width: 70px;
         padding: 0 8px;
+    }
+
+    .vision-controls {
+        grid-template-columns: 1fr;
+    }
+
+    .vision-footer {
+        flex-direction: column;
+    }
+}
+
+/* ACCESSIBILITY AND MOTION */
+
+@media (prefers-reduced-motion: reduce) {
+
+    *,
+    *::before,
+    *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
     }
 }
