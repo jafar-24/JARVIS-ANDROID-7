@@ -41,6 +41,7 @@ const JARVIS = {
     voiceRequested: false,
     speaking: false,
     recognitionStarting: false,
+    isInStandby: false,
 
     recognitionTimer: null,
 
@@ -52,19 +53,19 @@ const JARVIS = {
     particles: null,
     animationId: null,
 
+    audio: null,
     audioContext: null,
     audioSource: null,
     audioUnlocked: false,
-    audioPlaybackResolve: null,
 
     history: [],
     memories: [],
     tasks: [],
-
     installedApps: [],
 
     currentModule: null,
-    pendingContacts: []
+    currentVisionMode: null,
+    visionActive: false
 
 };
 
@@ -75,17 +76,11 @@ const JARVIS = {
 function loadStorage(key, fallback) {
 
     try {
-
         const value = localStorage.getItem(key);
-
         return value ? JSON.parse(value) : fallback;
-
     } catch (error) {
-
         console.error("STORAGE ERROR:", error);
-
         return fallback;
-
     }
 
 }
@@ -93,17 +88,11 @@ function loadStorage(key, fallback) {
 function saveStorage(key, value) {
 
     try {
-
         localStorage.setItem(key, JSON.stringify(value));
-
         return true;
-
     } catch (error) {
-
         console.error("STORAGE SAVE ERROR:", error);
-
         return false;
-
     }
 
 }
@@ -138,16 +127,15 @@ document.addEventListener("DOMContentLoaded", () => {
         initializeReactor();
         initializeCommands();
         initializeModules();
+        initializeAudio();
 
         requestInstalledApps();
-
         updateNetworkStatus();
         updateMemoryStatus();
 
     } catch (error) {
 
         console.error("STARTUP ERROR:", error);
-
         updateText("system-status", "STARTUP ERROR");
 
     }
@@ -166,6 +154,7 @@ function initializeSystem() {
     updateText("reactor-state", "REACTOR OPERATIONAL");
     updateText("ai-status", "READY");
     updateText("voice-status", "STANDBY");
+    updateText("vision-status", "STANDBY");
 
     console.log("JARVIS CORE 7.0 ONLINE");
 
@@ -202,7 +191,6 @@ async function updateNetworkStatus() {
     } catch (error) {
 
         console.error("NETWORK ERROR:", error);
-
         updateText("network-status", "OFFLINE");
 
     }
@@ -216,11 +204,8 @@ async function updateNetworkStatus() {
 function initializeReactor() {
 
     if (typeof THREE === "undefined") {
-
         console.error("Three.js failed to load.");
-
         return;
-
     }
 
     const container = document.getElementById(
@@ -262,9 +247,7 @@ function initializeReactor() {
         JARVIS.renderer.domElement.style.cssText =
             "position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none;";
 
-        container.appendChild(
-            JARVIS.renderer.domElement
-        );
+        container.appendChild(JARVIS.renderer.domElement);
 
         container.querySelectorAll(
             ".reactor-ring, .reactor-core, .reactor-glow"
@@ -342,55 +325,45 @@ function createReactorCore() {
 function createReactorRings() {
 
     const configurations = [
-
         {
             radius: 1.55,
             tube: 0.025,
             color: 0x00eaff,
             rotation: [1.1, 0.2, 0]
         },
-
         {
             radius: 1.85,
             tube: 0.018,
             color: 0x087bff,
             rotation: [0.3, 1.1, 0.4]
         },
-
         {
             radius: 2.15,
             tube: 0.015,
             color: 0xffffff,
             rotation: [1.5, 0.4, 0.8]
         }
-
     ];
 
     configurations.forEach(configuration => {
 
         const ring = new THREE.Mesh(
-
             new THREE.TorusGeometry(
                 configuration.radius,
                 configuration.tube,
                 12,
                 120
             ),
-
             new THREE.MeshBasicMaterial({
                 color: configuration.color,
                 transparent: true,
                 opacity: 0.85
             })
-
         );
 
-        ring.rotation.set(
-            ...configuration.rotation
-        );
+        ring.rotation.set(...configuration.rotation);
 
         JARVIS.scene.add(ring);
-
         JARVIS.rings.push(ring);
 
     });
@@ -404,7 +377,6 @@ function createReactorRings() {
 function createReactorParticles() {
 
     const count = 700;
-
     const positions = new Float32Array(count * 3);
 
     for (let i = 0; i < count; i++) {
@@ -452,23 +424,17 @@ function createLighting() {
     );
 
     const mainLight = new THREE.PointLight(
-        0x00eaff,
-        3,
-        20
+        0x00eaff, 3, 20
     );
 
     mainLight.position.set(3, 3, 4);
-
     JARVIS.scene.add(mainLight);
 
     const blueLight = new THREE.PointLight(
-        0x0066ff,
-        2,
-        20
+        0x0066ff, 2, 20
     );
 
     blueLight.position.set(-3, -2, 3);
-
     JARVIS.scene.add(blueLight);
 
 }
@@ -495,9 +461,7 @@ function animateReactor() {
         const pulse = 1 + Math.sin(time * 2) * 0.035;
 
         JARVIS.reactor.scale.set(
-            pulse,
-            pulse,
-            pulse
+            pulse, pulse, pulse
         );
 
     }
@@ -543,7 +507,6 @@ window.addEventListener("resize", () => {
     if (!width || !height) return;
 
     JARVIS.camera.aspect = width / height;
-
     JARVIS.camera.updateProjectionMatrix();
 
     JARVIS.renderer.setSize(width, height);
@@ -564,11 +527,8 @@ function initializeCommands() {
     input.addEventListener("keydown", event => {
 
         if (event.key === "Enter") {
-
             event.preventDefault();
-
             sendCommand();
-
         }
 
     });
@@ -582,20 +542,14 @@ function initializeCommands() {
 function saveConversation(role, content) {
 
     JARVIS.history.push({
-
         role,
         content,
         timestamp: Date.now()
-
     });
 
-    JARVIS.history =
-        JARVIS.history.slice(-30);
+    JARVIS.history = JARVIS.history.slice(-30);
 
-    saveStorage(
-        STORAGE.history,
-        JARVIS.history
-    );
+    saveStorage(STORAGE.history, JARVIS.history);
 
 }
 
@@ -624,36 +578,29 @@ function getMemoryContext() {
 }
 
 // ==================================================
-// LOCAL REPLY
+// CHAT DISPLAY
 // ==================================================
 
-function localReply(message) {
+function addMessage(sender, message, className) {
 
-    addMessage(
-        "JARVIS",
-        message,
-        "jarvis-message"
+    const conversation = document.getElementById(
+        "conversation"
     );
 
-    saveConversation(
-        "assistant",
-        message
-    );
+    if (!conversation) return;
 
-    if (JARVIS.voiceRequested) {
+    const element = document.createElement("p");
 
-        speakWithFishAudio(message).then(() => {
+    element.className = className || "";
+    element.textContent = sender + ": " + message;
 
-            scheduleVoiceRecognition();
-
-        });
-
-    }
+    conversation.appendChild(element);
+    conversation.scrollTop = conversation.scrollHeight;
 
 }
 
 // ==================================================
-// ANDROID DEVICE BRIDGE CHECK
+// ANDROID BRIDGE
 // ==================================================
 
 function androidBridgeAvailable(method) {
@@ -665,16 +612,14 @@ function androidBridgeAvailable(method) {
 
 }
 
-// ==================================================
-// DEVICE COMMAND EXECUTION
-// ==================================================
-
 function executeDeviceCommand(method, argument) {
 
     if (!androidBridgeAvailable(method)) {
 
-        localReply(
-            "The Android device-control bridge is unavailable. Please check the installed application version."
+        addMessage(
+            "JARVIS",
+            "The Android device-control bridge is unavailable.",
+            "jarvis-message"
         );
 
         return true;
@@ -689,8 +634,10 @@ function executeDeviceCommand(method, argument) {
 
         console.error("DEVICE COMMAND ERROR:", error);
 
-        localReply(
-            "I could not execute that device command."
+        addMessage(
+            "JARVIS",
+            "I could not execute that device command.",
+            "jarvis-message"
         );
 
     }
@@ -705,52 +652,23 @@ function executeDeviceCommand(method, argument) {
 
 function requestInstalledApps() {
 
-    if (!androidBridgeAvailable("getInstalledApps")) {
-
-        console.log(
-            "Installed application discovery is unavailable."
-        );
-
-        return;
-
-    }
+    if (!androidBridgeAvailable("getInstalledApps")) return;
 
     try {
-
         window.AndroidVoice.getInstalledApps();
-
     } catch (error) {
-
-        console.error(
-            "APPLICATION DISCOVERY ERROR:",
-            error
-        );
-
+        console.error("APPLICATION DISCOVERY ERROR:", error);
     }
 
 }
 
-// ==================================================
-// INSTALLED APPLICATION RESULTS
-// ==================================================
-
 window.onInstalledAppsResult = function(apps) {
 
-    if (!Array.isArray(apps)) {
+    if (!Array.isArray(apps)) return;
 
-        console.error(
-            "Invalid installed application response."
-        );
-
-        return;
-
-    }
-
-    JARVIS.installedApps = apps
-        .filter(app =>
-            app &&
-            typeof app.name === "string"
-        );
+    JARVIS.installedApps = apps.filter(app =>
+        app && typeof app.name === "string"
+    );
 
     console.log(
         "DISCOVERED APPLICATIONS:",
@@ -760,7 +678,7 @@ window.onInstalledAppsResult = function(apps) {
 };
 
 // ==================================================
-// APPLICATION NAME NORMALIZATION
+// APPLICATION LAUNCH
 // ==================================================
 
 function normalizeAppName(name) {
@@ -771,10 +689,6 @@ function normalizeAppName(name) {
         .trim();
 
 }
-
-// ==================================================
-// APPLICATION LAUNCH DETECTION
-// ==================================================
 
 function detectApplicationLaunch(message) {
 
@@ -788,11 +702,9 @@ function detectApplicationLaunch(message) {
 
     if (!match) return null;
 
-    let appName = match[1]
+    const appName = match[1]
         .trim()
         .replace(/^the\s+/i, "");
-
-    if (!appName) return null;
 
     const excluded = [
         "settings",
@@ -811,23 +723,13 @@ function detectApplicationLaunch(message) {
         "camera settings"
     ];
 
-    if (
-        excluded.includes(
-            normalizeAppName(appName)
-        )
-    ) {
-
+    if (excluded.includes(normalizeAppName(appName))) {
         return null;
-
     }
 
-    return appName;
+    return appName || null;
 
 }
-
-// ==================================================
-// OPEN ANY COMPATIBLE INSTALLED APPLICATION
-// ==================================================
 
 function handleApplicationLaunch(message) {
 
@@ -835,22 +737,7 @@ function handleApplicationLaunch(message) {
 
     if (!appName) return false;
 
-    if (!androidBridgeAvailable("openApp")) {
-
-        localReply(
-            "My Android application launcher is unavailable. Please check the installed JARVIS version."
-        );
-
-        return true;
-
-    }
-
-    executeDeviceCommand(
-        "openApp",
-        appName
-    );
-
-    return true;
+    return executeDeviceCommand("openApp", appName);
 
 }
 
@@ -860,368 +747,137 @@ function handleApplicationLaunch(message) {
 
 function handleDeviceCommand(message) {
 
-    const text = message
-        .trim()
-        .replace(/[.!?]+$/g, "");
-
+    const text = message.trim().replace(/[.!?]+$/g, "");
     const lower = text.toLowerCase();
 
-    // APPLICATION LAUNCHING
-
-    if (handleApplicationLaunch(text)) {
-        return true;
-    }
-
-    // YOUTUBE SEARCH
+    if (handleApplicationLaunch(text)) return true;
 
     const youtubeMatch = text.match(
         /^(?:please\s+)?(?:search|find|look)\s+(?:on\s+)?youtube\s+(?:for\s+)?(.+)$/i
     );
 
     if (youtubeMatch) {
-
         return executeDeviceCommand(
             "searchYouTube",
             youtubeMatch[1].trim()
         );
-
     }
-
-    // GOOGLE SEARCH
 
     const googleMatch = text.match(
         /^(?:please\s+)?(?:search|find|look)\s+(?:on\s+)?google\s+(?:for\s+)?(.+)$/i
     );
 
     if (googleMatch) {
-
         return executeDeviceCommand(
             "searchGoogle",
             googleMatch[1].trim()
         );
-
     }
-
-    // GENERAL WEB SEARCH
 
     const webMatch = text.match(
         /^(?:please\s+)?(?:search the web|search online|search the internet|search web)\s+(?:for\s+)?(.+)$/i
     );
 
     if (webMatch) {
-
         return executeDeviceCommand(
             "searchGoogle",
             webMatch[1].trim()
         );
-
     }
-
-    // OPEN WEBSITE
 
     const websiteMatch = text.match(
         /^(?:please\s+)?(?:open|visit|go to)\s+(?:the\s+)?(?:website\s+)?([a-z0-9.-]+\.[a-z]{2,}(?:\/[^\s]*)?)$/i
     );
 
     if (websiteMatch) {
-
         return executeDeviceCommand(
             "openWebsite",
             websiteMatch[1]
         );
-
     }
-
-    // CONTACT SEARCH
 
     const contactMatch = text.match(
         /^(?:please\s+)?(?:find|search for|search|look up)\s+(?:the\s+)?contact\s+(.+)$/i
     );
 
     if (contactMatch) {
-
         return executeDeviceCommand(
             "searchContacts",
             contactMatch[1].trim()
         );
-
     }
-
-    // CALL CONTACT - OPENS DIALER
 
     const callMatch = text.match(
         /^(?:please\s+)?(?:call|dial)\s+(.+)$/i
     );
 
     if (callMatch) {
-
         return executeDeviceCommand(
             "callContact",
             callMatch[1].trim()
         );
-
     }
-
-    // BLUETOOTH SETTINGS
 
     if (
         /\bbluetooth\b/.test(lower) &&
         /\b(open|settings|turn on|turn off|enable|disable)\b/.test(lower)
     ) {
 
-        localReply(
-            "Opening Bluetooth settings. You can change Bluetooth there."
+        addMessage(
+            "JARVIS",
+            "Opening Bluetooth settings.",
+            "jarvis-message"
         );
 
-        return executeDeviceCommand(
-            "openSettings",
-            "bluetooth"
-        );
+        return executeDeviceCommand("openSettings", "bluetooth");
 
     }
-
-    // WI-FI SETTINGS
 
     if (
         /\bwi-?fi\b/.test(lower) &&
         /\b(open|settings|turn on|turn off|enable|disable)\b/.test(lower)
     ) {
 
-        localReply(
-            "Opening Wi-Fi settings. You can change Wi-Fi there."
+        addMessage(
+            "JARVIS",
+            "Opening Wi-Fi settings.",
+            "jarvis-message"
         );
 
-        return executeDeviceCommand(
-            "openSettings",
-            "wifi"
-        );
+        return executeDeviceCommand("openSettings", "wifi");
 
     }
-
-    // MOBILE DATA SETTINGS
 
     if (
         /\b(mobile data|mobile network|cellular data)\b/.test(lower) &&
         /\b(open|settings|turn on|turn off|enable|disable)\b/.test(lower)
     ) {
 
-        localReply(
-            "Opening mobile network settings. Android restricts direct mobile-data switching for ordinary apps."
+        addMessage(
+            "JARVIS",
+            "Opening mobile network settings. Android restricts direct mobile-data switching for ordinary apps.",
+            "jarvis-message"
         );
 
-        return executeDeviceCommand(
-            "openSettings",
-            "mobile data"
-        );
+        return executeDeviceCommand("openSettings", "mobile data");
 
     }
-
-    // GENERAL SETTINGS
 
     if (
         /^(?:please\s+)?(?:open|show)\s+(?:my\s+)?phone settings$/i.test(text)
     ) {
-
-        return executeDeviceCommand(
-            "openSettings",
-            "general"
-        );
-
+        return executeDeviceCommand("openSettings", "general");
     }
 
-    // SOUND SETTINGS
-
-    if (
-        /^(?:please\s+)?open sound settings$/i.test(text)
-    ) {
-
-        return executeDeviceCommand(
-            "openSettings",
-            "sound"
-        );
-
+    if (/^(?:please\s+)?open sound settings$/i.test(text)) {
+        return executeDeviceCommand("openSettings", "sound");
     }
 
-    // DISPLAY SETTINGS
-
-    if (
-        /^(?:please\s+)?open display settings$/i.test(text)
-    ) {
-
-        return executeDeviceCommand(
-            "openSettings",
-            "display"
-        );
-
+    if (/^(?:please\s+)?open display settings$/i.test(text)) {
+        return executeDeviceCommand("openSettings", "display");
     }
 
     return false;
-
-}
-
-// ==================================================
-// CHAT ENGINE
-// ==================================================
-
-async function sendCommand() {
-
-    const input = document.getElementById(
-        "command-input"
-    );
-
-    if (!input || JARVIS.processing) return;
-
-    const message = input.value.trim();
-
-    if (!message) return;
-
-    addMessage(
-        "SIR",
-        message,
-        "user-message"
-    );
-
-    input.value = "";
-
-    saveConversation(
-        "user",
-        message
-    );
-
-    // MEMORY COMMANDS
-
-    if (handleMemoryCommand(message)) {
-        return;
-    }
-
-    // ANDROID DEVICE COMMANDS
-
-    if (handleDeviceCommand(message)) {
-        return;
-    }
-
-    JARVIS.processing = true;
-
-    updateText("ai-status", "PROCESSING");
-    updateText("reactor-state", "AI THINKING");
-
-    try {
-
-        const history = getConversationHistory()
-            .slice(0, -1);
-
-        const response = await fetch(
-            JARVIS_API + "/api/chat",
-            {
-                method: "POST",
-
-                headers: {
-                    "Content-Type": "application/json"
-                },
-
-                body: JSON.stringify({
-
-                    message,
-
-                    history,
-
-                    memory: getMemoryContext(),
-
-                    search: shouldRequestSearch(message)
-
-                })
-
-            }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok || !data.success) {
-
-            throw new Error(
-                data.details ||
-                data.error ||
-                "AI request failed."
-            );
-
-        }
-
-        if (!data.reply || !data.reply.trim()) {
-
-            throw new Error(
-                "JARVIS returned an empty response."
-            );
-
-        }
-
-        addMessage(
-            "JARVIS",
-            data.reply,
-            "jarvis-message"
-        );
-
-        saveConversation(
-            "assistant",
-            data.reply
-        );
-
-        updateText("ai-status", "ONLINE");
-
-        if (data.time && data.time.local) {
-
-            console.log(
-                "JARVIS LOCAL TIME:",
-                data.time.local
-            );
-
-        }
-
-        if (data.searchUsed) {
-
-            console.log(
-                "TAVILY SOURCES:",
-                data.sources
-            );
-
-        }
-
-        if (JARVIS.voiceRequested) {
-
-            await speakWithFishAudio(data.reply);
-
-        }
-
-    } catch (error) {
-
-        console.error("JARVIS AI ERROR:", error);
-
-        const errorReply =
-            "I'm having trouble connecting to my AI service. Please try again.";
-
-        addMessage(
-            "JARVIS",
-            errorReply,
-            "jarvis-message"
-        );
-
-        updateText("ai-status", "CONNECTION ERROR");
-
-    } finally {
-
-        JARVIS.processing = false;
-
-        updateText(
-            "reactor-state",
-            "REACTOR OPERATIONAL"
-        );
-
-        if (JARVIS.voiceRequested) {
-
-            scheduleVoiceRecognition();
-
-        }
-
-    }
 
 }
 
@@ -1232,7 +888,6 @@ async function sendCommand() {
 function shouldRequestSearch(message) {
 
     const keywords = [
-
         "latest",
         "today",
         "current",
@@ -1252,7 +907,6 @@ function shouldRequestSearch(message) {
         "search online",
         "look online",
         "internet search"
-
     ];
 
     const text = message.toLowerCase();
@@ -1264,28 +918,117 @@ function shouldRequestSearch(message) {
 }
 
 // ==================================================
-// CHAT DISPLAY
+// CHAT ENGINE
 // ==================================================
 
-function addMessage(sender, message, className) {
+async function sendCommand() {
 
-    const conversation = document.getElementById(
-        "conversation"
-    );
+    const input = document.getElementById("command-input");
 
-    if (!conversation) return;
+    if (!input || JARVIS.processing) return;
 
-    const element = document.createElement("p");
+    const message = input.value.trim();
 
-    element.className = className || "";
+    if (!message) return;
 
-    element.textContent =
-        sender + ": " + message;
+    addMessage("SIR", message, "user-message");
 
-    conversation.appendChild(element);
+    input.value = "";
 
-    conversation.scrollTop =
-        conversation.scrollHeight;
+    saveConversation("user", message);
+
+    if (handleMemoryCommand(message)) return;
+
+    if (handleDeviceCommand(message)) return;
+
+    if (/^(?:open|show)\s+(?:camera\s+)?vision(?:\s+intelligence)?$/i.test(message)) {
+        openModule("vision");
+        return;
+    }
+
+    if (/^(?:stop|close)\s+(?:camera|vision)$/i.test(message)) {
+        stopVisionMode();
+        return;
+    }
+
+    JARVIS.processing = true;
+
+    updateText("ai-status", "PROCESSING");
+    updateText("reactor-state", "AI THINKING");
+
+    try {
+
+        const history = getConversationHistory().slice(0, -1);
+
+        const response = await fetch(
+            JARVIS_API + "/api/chat",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    message,
+                    history,
+                    memory: getMemoryContext(),
+                    search: shouldRequestSearch(message)
+                })
+            }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(
+                data.details || data.error || "AI request failed."
+            );
+        }
+
+        if (!data.reply || !data.reply.trim()) {
+            throw new Error("JARVIS returned an empty response.");
+        }
+
+        addMessage("JARVIS", data.reply, "jarvis-message");
+
+        saveConversation("assistant", data.reply);
+
+        updateText("ai-status", "ONLINE");
+
+        if (data.time && data.time.local) {
+            console.log("JARVIS LOCAL TIME:", data.time.local);
+        }
+
+        if (data.searchUsed) {
+            console.log("TAVILY SOURCES:", data.sources);
+        }
+
+        if (JARVIS.voiceRequested) {
+            await speakWithFishAudio(data.reply);
+        }
+
+    } catch (error) {
+
+        console.error("JARVIS AI ERROR:", error);
+
+        addMessage(
+            "JARVIS",
+            "I'm having trouble connecting to my AI service. Please try again.",
+            "jarvis-message"
+        );
+
+        updateText("ai-status", "CONNECTION ERROR");
+
+    } finally {
+
+        JARVIS.processing = false;
+
+        updateText("reactor-state", "REACTOR OPERATIONAL");
+
+        if (JARVIS.voiceRequested && !JARVIS.speaking) {
+            scheduleVoiceRecognition();
+        }
+
+    }
 
 }
 // ==================================================
@@ -1296,9 +1039,7 @@ function initializeModules() {
 
     updateMemoryStatus();
 
-    console.log(
-        "NIGHTFALL MODULE SYSTEM INITIALIZED"
-    );
+    console.log("NIGHTFALL MODULE SYSTEM INITIALIZED");
 
 }
 
@@ -1332,7 +1073,6 @@ function createModuleWindow() {
     `;
 
     overlay.innerHTML = `
-
         <div style="
             width:100%;
             max-width:650px;
@@ -1346,7 +1086,6 @@ function createModuleWindow() {
             box-sizing:border-box;
             box-shadow:0 0 35px rgba(0,200,255,.18);
         ">
-
             <div style="
                 display:flex;
                 justify-content:space-between;
@@ -1354,14 +1093,12 @@ function createModuleWindow() {
                 gap:10px;
                 margin-bottom:20px;
             ">
-
                 <h2 id="module-title"
                     style="color:#00eaff;margin:0;">
                     MODULE
                 </h2>
 
-                <button
-                    onclick="closeModule()"
+                <button onclick="closeModule()"
                     style="
                         background:#10283d;
                         color:#fff;
@@ -1371,21 +1108,14 @@ function createModuleWindow() {
                     ">
                     CLOSE
                 </button>
-
             </div>
 
             <div id="module-content"></div>
-
         </div>
-
     `;
 
     overlay.addEventListener("click", event => {
-
-        if (event.target === overlay) {
-            closeModule();
-        }
-
+        if (event.target === overlay) closeModule();
     });
 
     document.body.appendChild(overlay);
@@ -1400,26 +1130,35 @@ function createModuleWindow() {
 
 function openModule(module) {
 
+    if (module === "vision") {
+
+        const workspace = document.getElementById(
+            "vision-workspace"
+        );
+
+        if (workspace) {
+            workspace.hidden = false;
+            workspace.scrollIntoView({
+                behavior: "smooth",
+                block: "center"
+            });
+            JARVIS.currentModule = "vision";
+            updateVisionDisplay();
+            return;
+        }
+
+    }
+
     const overlay = createModuleWindow();
 
-    const title = document.getElementById(
-        "module-title"
-    );
-
-    const content = document.getElementById(
-        "module-content"
-    );
+    const title = document.getElementById("module-title");
+    const content = document.getElementById("module-content");
 
     const modules = {
 
         memory: {
             title: "MEMORY INTELLIGENCE",
             render: renderMemoryModule
-        },
-
-        vision: {
-            title: "VISION INTELLIGENCE",
-            render: renderVisionModule
         },
 
         tasks: {
@@ -1462,6 +1201,14 @@ function closeModule() {
 
     if (overlay) {
         overlay.style.display = "none";
+    }
+
+    const workspace = document.getElementById(
+        "vision-workspace"
+    );
+
+    if (workspace) {
+        workspace.hidden = true;
     }
 
     JARVIS.currentModule = null;
@@ -1557,28 +1304,19 @@ function renderMemoryModule(container) {
             if (!value) return;
 
             if (value.length > 500) {
-
                 alert("Memory is too long.");
-
                 return;
-
             }
 
             JARVIS.memories.push({
-
                 id: Date.now(),
                 content: value,
                 created: new Date().toISOString()
-
             });
 
-            saveStorage(
-                STORAGE.memories,
-                JARVIS.memories
-            );
+            saveStorage(STORAGE.memories, JARVIS.memories);
 
             updateMemoryStatus();
-
             renderMemoryModule(container);
 
             addMessage(
@@ -1591,9 +1329,7 @@ function renderMemoryModule(container) {
     );
 
     container.appendChild(
-        moduleText(
-            "SAVED MEMORIES: " + JARVIS.memories.length
-        )
+        moduleText("SAVED MEMORIES: " + JARVIS.memories.length)
     );
 
     JARVIS.memories.forEach(memory => {
@@ -1608,25 +1344,18 @@ function renderMemoryModule(container) {
             margin:9px 0;
         `;
 
-        row.appendChild(
-            moduleText(memory.content)
-        );
+        row.appendChild(moduleText(memory.content));
 
         row.appendChild(
             moduleButton("DELETE MEMORY", () => {
 
-                JARVIS.memories =
-                    JARVIS.memories.filter(item =>
-                        item.id !== memory.id
-                    );
-
-                saveStorage(
-                    STORAGE.memories,
-                    JARVIS.memories
+                JARVIS.memories = JARVIS.memories.filter(
+                    item => item.id !== memory.id
                 );
 
-                updateMemoryStatus();
+                saveStorage(STORAGE.memories, JARVIS.memories);
 
+                updateMemoryStatus();
                 renderMemoryModule(container);
 
             })
@@ -1657,9 +1386,7 @@ function updateMemoryStatus() {
 
 function handleMemoryCommand(message) {
 
-    const text = message.trim();
-
-    const match = text.match(
+    const match = message.trim().match(
         /^(?:remember that|remember|save this memory:)\s+(.+)$/i
     );
 
@@ -1680,33 +1407,22 @@ function handleMemoryCommand(message) {
         }
 
         JARVIS.memories.push({
-
             id: Date.now(),
             content: value,
             created: new Date().toISOString()
-
         });
 
-        saveStorage(
-            STORAGE.memories,
-            JARVIS.memories
-        );
+        saveStorage(STORAGE.memories, JARVIS.memories);
 
         updateMemoryStatus();
 
-        const reply =
-            "I've saved that memory on this device, Sir.";
+        const reply = "I've saved that memory on this device, Sir.";
 
         addMessage("JARVIS", reply, "jarvis-message");
-
         saveConversation("assistant", reply);
 
         if (JARVIS.voiceRequested) {
-
-            speakWithFishAudio(reply).then(() => {
-                scheduleVoiceRecognition();
-            });
-
+            speakWithFishAudio(reply);
         }
 
         return true;
@@ -1714,7 +1430,7 @@ function handleMemoryCommand(message) {
     }
 
     if (
-        /what do you remember|show my memories|list my memories/i.test(text)
+        /what do you remember|show my memories|list my memories/i.test(message)
     ) {
 
         const result = JARVIS.memories.length
@@ -1726,11 +1442,7 @@ function handleMemoryCommand(message) {
         saveConversation("assistant", result);
 
         if (JARVIS.voiceRequested) {
-
-            speakWithFishAudio(result).then(() => {
-                scheduleVoiceRecognition();
-            });
-
+            speakWithFishAudio(result);
         }
 
         return true;
@@ -1738,89 +1450,6 @@ function handleMemoryCommand(message) {
     }
 
     return false;
-
-}
-
-// ==================================================
-// VISION MODULE
-// ==================================================
-
-function renderVisionModule(container) {
-
-    container.appendChild(
-        moduleText("VISION INTELLIGENCE INTERFACE")
-    );
-
-    container.appendChild(
-        moduleText(
-            "Select an image to preview it. AI image analysis requires a vision-capable backend connection."
-        )
-    );
-
-    const fileInput = document.createElement("input");
-
-    fileInput.type = "file";
-    fileInput.accept = "image/*";
-
-    fileInput.style.cssText = `
-        display:block;
-        width:100%;
-        padding:12px;
-        background:#10283d;
-        color:white;
-        margin:12px 0;
-        border-radius:7px;
-    `;
-
-    const preview = document.createElement("img");
-
-    preview.style.cssText = `
-        display:none;
-        max-width:100%;
-        max-height:300px;
-        margin-top:15px;
-        border:1px solid #00cfff;
-        border-radius:8px;
-    `;
-
-    fileInput.addEventListener("change", () => {
-
-        const file = fileInput.files[0];
-
-        if (!file) return;
-
-        if (!file.type.startsWith("image/")) {
-
-            alert("Please select an image.");
-
-            return;
-
-        }
-
-        if (file.size > 8 * 1024 * 1024) {
-
-            alert("Please select an image smaller than 8 MB.");
-
-            return;
-
-        }
-
-        const reader = new FileReader();
-
-        reader.onload = () => {
-
-            preview.src = reader.result;
-
-            preview.style.display = "block";
-
-        };
-
-        reader.readAsDataURL(file);
-
-    });
-
-    container.appendChild(fileInput);
-    container.appendChild(preview);
 
 }
 
@@ -1836,9 +1465,7 @@ function renderTasksModule(container) {
         moduleText("AUTONOMOUS TASK MANAGEMENT")
     );
 
-    const input = moduleInput(
-        "Enter a new task..."
-    );
+    const input = moduleInput("Enter a new task...");
 
     container.appendChild(input);
 
@@ -1850,18 +1477,13 @@ function renderTasksModule(container) {
             if (!value) return;
 
             JARVIS.tasks.push({
-
                 id: Date.now(),
                 title: value,
                 completed: false,
                 created: new Date().toISOString()
-
             });
 
-            saveStorage(
-                STORAGE.tasks,
-                JARVIS.tasks
-            );
+            saveStorage(STORAGE.tasks, JARVIS.tasks);
 
             renderTasksModule(container);
 
@@ -1899,17 +1521,12 @@ function renderTasksModule(container) {
 
         row.appendChild(
             moduleButton(
-                task.completed
-                    ? "MARK INCOMPLETE"
-                    : "MARK COMPLETE",
+                task.completed ? "MARK INCOMPLETE" : "MARK COMPLETE",
                 () => {
 
                     task.completed = !task.completed;
 
-                    saveStorage(
-                        STORAGE.tasks,
-                        JARVIS.tasks
-                    );
+                    saveStorage(STORAGE.tasks, JARVIS.tasks);
 
                     renderTasksModule(container);
 
@@ -1920,15 +1537,11 @@ function renderTasksModule(container) {
         row.appendChild(
             moduleButton("DELETE TASK", () => {
 
-                JARVIS.tasks =
-                    JARVIS.tasks.filter(item =>
-                        item.id !== task.id
-                    );
-
-                saveStorage(
-                    STORAGE.tasks,
-                    JARVIS.tasks
+                JARVIS.tasks = JARVIS.tasks.filter(
+                    item => item.id !== task.id
                 );
+
+                saveStorage(STORAGE.tasks, JARVIS.tasks);
 
                 renderTasksModule(container);
 
@@ -1947,19 +1560,19 @@ function renderTasksModule(container) {
 
 function renderSecurityModule(container) {
 
+    container.replaceChildren();
+
     container.appendChild(
         moduleText("JARVIS CYBERSECURITY OPERATIONS")
     );
 
     const checks = [
-
         "Review application permissions.",
         "Check for outdated software.",
         "Use strong, unique passwords.",
         "Enable multi-factor authentication.",
         "Avoid suspicious downloads.",
         "Protect API keys and passwords."
-
     ];
 
     checks.forEach(check => {
@@ -1987,17 +1600,268 @@ function renderSecurityModule(container) {
     );
 
 }
-/* =========================================
-   JARVIS CORE 7.0 — PROJECT NIGHTFALL
-   PART 4/4
-   VOICE ENGINE + STANDBY + SYSTEM CALLBACKS
-   Creator: Jafar Muhammad Lawal
-========================================= */
+// ==================================================
+// VISION INTELLIGENCE
+// ==================================================
 
+function renderVisionModule(container) {
 
-/* =========================================
-   INITIALIZE AUDIO
-========================================= */
+    container.replaceChildren();
+
+    container.appendChild(
+        moduleText("JARVIS CAMERA VISION INTELLIGENCE")
+    );
+
+    container.appendChild(
+        moduleText(
+            "Choose an on-device visual analysis mode. Camera images are processed locally."
+        )
+    );
+
+    const modes = [
+        ["OBJECT DETECTION", "objects"],
+        ["TEXT RECOGNITION", "text"],
+        ["QR CODE SCANNER", "qr"],
+        ["FACE DETECTION", "faces"]
+    ];
+
+    modes.forEach(([label, mode]) => {
+
+        container.appendChild(
+            moduleButton(label, () => startVisionMode(mode))
+        );
+
+    });
+
+    container.appendChild(
+        moduleButton("STOP CAMERA", stopVisionMode)
+    );
+
+}
+
+// ==================================================
+// START VISION MODE
+// ==================================================
+
+function startVisionMode(mode) {
+
+    const allowedModes = [
+        "objects",
+        "text",
+        "qr",
+        "faces"
+    ];
+
+    if (!allowedModes.includes(mode)) {
+        console.error("INVALID VISION MODE:", mode);
+        return;
+    }
+
+    if (!androidBridgeAvailable("startVision")) {
+
+        visionError(
+            "Camera Vision is unavailable. Check your installed Android app version."
+        );
+
+        return;
+
+    }
+
+    try {
+
+        JARVIS.currentVisionMode = mode;
+        JARVIS.visionActive = true;
+
+        updateVisionDisplay();
+
+        updateText("vision-status", "STARTING");
+        updateText("vision-camera-status", "STARTING");
+
+        const results = document.getElementById("vision-results");
+
+        if (results) {
+            results.textContent = "Starting camera analysis...";
+        }
+
+        window.AndroidVoice.startVision(mode);
+
+    } catch (error) {
+
+        console.error("VISION START ERROR:", error);
+
+        visionError(error.message);
+
+    }
+
+}
+
+// ==================================================
+// STOP VISION MODE
+// ==================================================
+
+function stopVisionMode() {
+
+    try {
+
+        if (androidBridgeAvailable("stopVision")) {
+            window.AndroidVoice.stopVision();
+        }
+
+    } catch (error) {
+
+        console.error("VISION STOP ERROR:", error);
+
+    }
+
+    JARVIS.visionActive = false;
+    JARVIS.currentVisionMode = null;
+
+    updateText("vision-status", "STANDBY");
+    updateText("vision-camera-status", "OFFLINE");
+    updateText("vision-active-mode", "NONE");
+    updateText("vision-engine-status", "ON-DEVICE PROCESSING");
+
+    const results = document.getElementById("vision-results");
+
+    if (results) {
+        results.textContent = "Camera stopped. Awaiting visual input...";
+    }
+
+}
+
+// ==================================================
+// VISION DISPLAY
+// ==================================================
+
+function updateVisionDisplay() {
+
+    updateText(
+        "vision-active-mode",
+        JARVIS.currentVisionMode
+            ? JARVIS.currentVisionMode.toUpperCase()
+            : "NONE"
+    );
+
+    updateText(
+        "vision-camera-status",
+        JARVIS.visionActive ? "ACTIVE" : "OFFLINE"
+    );
+
+}
+
+// ==================================================
+// VISION RESULTS CALLBACK
+// ==================================================
+
+window.onVisionResult = function(result) {
+
+    console.log("VISION RESULT:", result);
+
+    let output = "";
+
+    if (typeof result === "string") {
+
+        output = result;
+
+    } else {
+
+        try {
+            output = JSON.stringify(result, null, 2);
+        } catch (error) {
+            output = String(result);
+        }
+
+    }
+
+    const results = document.getElementById("vision-results");
+
+    if (results) {
+        results.textContent = output;
+    }
+
+    updateText("vision-status", "ANALYZING");
+
+};
+
+// ==================================================
+// VISION STATUS CALLBACK
+// ==================================================
+
+window.onVisionStatus = function(status) {
+
+    console.log("VISION STATUS:", status);
+
+    const value = String(status || "").toUpperCase();
+
+    updateText("vision-engine-status", value);
+
+    if (
+        value.includes("STOP") ||
+        value.includes("OFFLINE") ||
+        value.includes("CLOSED")
+    ) {
+
+        JARVIS.visionActive = false;
+
+        updateText("vision-status", "STANDBY");
+        updateText("vision-camera-status", "OFFLINE");
+
+    } else if (
+        value.includes("ACTIVE") ||
+        value.includes("START")
+    ) {
+
+        JARVIS.visionActive = true;
+
+        updateText("vision-status", "ACTIVE");
+        updateText("vision-camera-status", "ACTIVE");
+
+    }
+
+};
+
+// ==================================================
+// VISION ERROR CALLBACK
+// ==================================================
+
+window.onVisionError = function(error) {
+
+    console.error("VISION ERROR:", error);
+
+    visionError(error);
+
+};
+
+function visionError(error) {
+
+    JARVIS.visionActive = false;
+
+    updateText("vision-status", "ERROR");
+    updateText("vision-camera-status", "ERROR");
+
+    const results = document.getElementById("vision-results");
+
+    if (results) {
+        results.textContent = "VISION ERROR: " + String(error);
+    }
+
+}
+
+// ==================================================
+// VISION BUTTONS
+// ==================================================
+
+window.startVisionMode = startVisionMode;
+window.stopVisionMode = stopVisionMode;
+
+// ==================================================
+// VISION MODULE INITIALIZATION
+// ==================================================
+
+console.log("VISION INTELLIGENCE: INITIALIZED");
+// ==================================================
+// AUDIO INITIALIZATION
+// ==================================================
 
 function initializeAudio() {
 
@@ -2010,7 +1874,11 @@ function initializeAudio() {
 
             JARVIS.speaking = false;
 
-            scheduleVoiceRecognition();
+            updateText("voice-status", "LISTENING");
+
+            if (JARVIS.voiceRequested) {
+                scheduleVoiceRecognition();
+            }
 
         };
 
@@ -2020,7 +1888,11 @@ function initializeAudio() {
 
             console.error("JARVIS AUDIO PLAYBACK ERROR");
 
-            scheduleVoiceRecognition();
+            updateText("voice-status", "VOICE ERROR");
+
+            if (JARVIS.voiceRequested) {
+                scheduleVoiceRecognition();
+            }
 
         };
 
@@ -2032,10 +1904,9 @@ function initializeAudio() {
 
 }
 
-
-/* =========================================
-   AUDIO UNLOCK
-========================================= */
+// ==================================================
+// AUDIO UNLOCK
+// ==================================================
 
 async function unlockJarvisAudio() {
 
@@ -2045,11 +1916,7 @@ async function unlockJarvisAudio() {
             initializeAudio();
         }
 
-        if (!JARVIS.audio) return;
-
         JARVIS.audioUnlocked = true;
-
-        console.log("JARVIS AUDIO INITIALIZED.");
 
     } catch (error) {
 
@@ -2059,30 +1926,22 @@ async function unlockJarvisAudio() {
 
 }
 
-
-/* =========================================
-   FISH AUDIO — TEXT TO SPEECH
-========================================= */
+// ==================================================
+// FISH AUDIO TEXT TO SPEECH
+// ==================================================
 
 async function speakWithFishAudio(text) {
 
     if (!text || !text.trim()) return;
 
-    if (!JARVIS.voiceRequested) return;
-
-    if (JARVIS.isInStandby) return;
+    if (!JARVIS.voiceRequested || JARVIS.isInStandby) return;
 
     try {
 
         stopVoiceRecognition();
-
         stopCurrentAudio();
 
         JARVIS.speaking = true;
-
-        if (typeof setStatus === "function") {
-            setStatus("● JARVIS SPEAKING");
-        }
 
         updateText("voice-status", "SPEAKING");
 
@@ -2090,11 +1949,9 @@ async function speakWithFishAudio(text) {
             JARVIS_API + "/api/voice",
             {
                 method: "POST",
-
                 headers: {
                     "Content-Type": "application/json"
                 },
-
                 body: JSON.stringify({
                     text: text
                 })
@@ -2102,19 +1959,15 @@ async function speakWithFishAudio(text) {
         );
 
         if (!response.ok) {
-
             throw new Error(
                 "Fish Audio HTTP error: " + response.status
             );
-
         }
 
         const audioBlob = await response.blob();
 
         if (!audioBlob || audioBlob.size === 0) {
-
             throw new Error("Fish Audio returned empty audio.");
-
         }
 
         const audioUrl = URL.createObjectURL(audioBlob);
@@ -2133,7 +1986,9 @@ async function speakWithFishAudio(text) {
 
             updateText("voice-status", "LISTENING");
 
-            scheduleVoiceRecognition();
+            if (JARVIS.voiceRequested) {
+                scheduleVoiceRecognition();
+            }
 
         };
 
@@ -2145,7 +2000,9 @@ async function speakWithFishAudio(text) {
 
             updateText("voice-status", "VOICE ERROR");
 
-            scheduleVoiceRecognition();
+            if (JARVIS.voiceRequested) {
+                scheduleVoiceRecognition();
+            }
 
         };
 
@@ -2159,22 +2016,17 @@ async function speakWithFishAudio(text) {
 
         updateText("voice-status", "VOICE ERROR");
 
-        if (typeof setStatus === "function") {
-
-            setStatus("● VOICE OUTPUT UNAVAILABLE");
-
+        if (JARVIS.voiceRequested) {
+            scheduleVoiceRecognition();
         }
-
-        scheduleVoiceRecognition();
 
     }
 
 }
 
-
-/* =========================================
-   STOP AUDIO
-========================================= */
+// ==================================================
+// STOP AUDIO
+// ==================================================
 
 function stopCurrentAudio() {
 
@@ -2183,7 +2035,6 @@ function stopCurrentAudio() {
         if (JARVIS.audio) {
 
             JARVIS.audio.pause();
-
             JARVIS.audio.currentTime = 0;
 
         }
@@ -2198,22 +2049,21 @@ function stopCurrentAudio() {
 
 }
 
-
-/* =========================================
-   VOICE BUTTON
-========================================= */
+// ==================================================
+// VOICE BUTTON
+// ==================================================
 
 function toggleVoice() {
 
     JARVIS.voiceRequested = !JARVIS.voiceRequested;
 
-    const button = document.getElementById("voiceToggle");
+    const button = document.getElementById("voice-button");
 
     if (button) {
 
         button.textContent = JARVIS.voiceRequested
             ? "VOICE ON"
-            : "VOICE OFF";
+            : "VOICE";
 
     }
 
@@ -2228,63 +2078,38 @@ function toggleVoice() {
     } else {
 
         stopVoiceRecognition();
-
         stopCurrentAudio();
 
         updateText("voice-status", "STANDBY");
 
     }
 
-    if (typeof setStatus === "function") {
-
-        setStatus(
-            JARVIS.voiceRequested
-                ? "● VOICE SYSTEM ACTIVE"
-                : "● VOICE SYSTEM STANDBY"
-        );
-
-    }
-
 }
 
-
-/* =========================================
-   START VOICE RECOGNITION
-========================================= */
+// ==================================================
+// START VOICE RECOGNITION
+// ==================================================
 
 function startVoiceRecognition() {
 
     if (!JARVIS.voiceRequested) return;
-
     if (JARVIS.speaking) return;
-
-    if (JARVIS.isInStandby && !JARVIS.voiceRequested) {
-        return;
-    }
-
     if (JARVIS.voiceActive) return;
+    if (JARVIS.processing) return;
+
+    if (!androidBridgeAvailable("startListening")) {
+
+        updateText("voice-status", "INPUT UNAVAILABLE");
+
+        return;
+
+    }
 
     try {
 
-        if (
-            window.AndroidVoice &&
-            typeof AndroidVoice.startListening === "function"
-        ) {
+        JARVIS.voiceActive = true;
 
-            JARVIS.voiceActive = true;
-
-            AndroidVoice.startListening();
-
-            return;
-
-        }
-
-        JARVIS.voiceActive = false;
-
-        updateText(
-            "voice-status",
-            "INPUT UNAVAILABLE"
-        );
+        window.AndroidVoice.startListening();
 
     } catch (error) {
 
@@ -2292,63 +2117,55 @@ function startVoiceRecognition() {
 
         console.error("VOICE RECOGNITION ERROR:", error);
 
+        updateText("voice-status", "VOICE ERROR");
+
     }
 
 }
 
-
-/* =========================================
-   STOP VOICE RECOGNITION
-========================================= */
+// ==================================================
+// STOP VOICE RECOGNITION
+// ==================================================
 
 function stopVoiceRecognition() {
-
-    try {
-
-        if (JARVIS.recognitionTimer) {
-
-            clearTimeout(JARVIS.recognitionTimer);
-
-            JARVIS.recognitionTimer = null;
-
-        }
-
-        if (
-            window.AndroidVoice &&
-            typeof AndroidVoice.stopListening === "function"
-        ) {
-
-            AndroidVoice.stopListening();
-
-        }
-
-        JARVIS.voiceActive = false;
-
-    } catch (error) {
-
-        JARVIS.voiceActive = false;
-
-        console.error("STOP RECOGNITION ERROR:", error);
-
-    }
-
-}
-
-
-/* =========================================
-   SCHEDULE VOICE RECOGNITION
-========================================= */
-
-function scheduleVoiceRecognition() {
-
-    if (!JARVIS.voiceRequested) return;
-
-    if (JARVIS.speaking) return;
 
     if (JARVIS.recognitionTimer) {
 
         clearTimeout(JARVIS.recognitionTimer);
 
+        JARVIS.recognitionTimer = null;
+
+    }
+
+    try {
+
+        if (androidBridgeAvailable("stopListening")) {
+            window.AndroidVoice.stopListening();
+        }
+
+    } catch (error) {
+
+        console.error("STOP RECOGNITION ERROR:", error);
+
+    }
+
+    JARVIS.voiceActive = false;
+
+}
+
+// ==================================================
+// SCHEDULE VOICE RECOGNITION
+// ==================================================
+
+function scheduleVoiceRecognition() {
+
+    if (!JARVIS.voiceRequested) return;
+    if (JARVIS.speaking) return;
+    if (JARVIS.processing) return;
+    if (JARVIS.isInStandby) return;
+
+    if (JARVIS.recognitionTimer) {
+        clearTimeout(JARVIS.recognitionTimer);
     }
 
     JARVIS.recognitionTimer = setTimeout(() => {
@@ -2361,17 +2178,9 @@ function scheduleVoiceRecognition() {
 
 }
 
-
-/* =========================================
-   STANDBY COMMAND DETECTION
-========================================= */
-
-if (typeof JARVIS.isInStandby === "undefined") {
-
-    JARVIS.isInStandby = false;
-
-}
-
+// ==================================================
+// STANDBY COMMAND DETECTION
+// ==================================================
 
 function isStandbyCommand(message) {
 
@@ -2380,7 +2189,6 @@ function isStandbyCommand(message) {
 
 }
 
-
 function isWakeCommand(message) {
 
     return /\b(wake up|wake up jarvis|wake|come back online|resume operation)\b/i
@@ -2388,20 +2196,15 @@ function isWakeCommand(message) {
 
 }
 
-
-/* =========================================
-   ENTER STANDBY
-========================================= */
+// ==================================================
+// ENTER STANDBY
+// ==================================================
 
 function enterJarvisStandby() {
 
     JARVIS.isInStandby = true;
 
-    // Stop current speech.
-
     stopCurrentAudio();
-
-    // Cancel pending recognition timer.
 
     if (JARVIS.recognitionTimer) {
 
@@ -2411,26 +2214,17 @@ function enterJarvisStandby() {
 
     }
 
+    stopVoiceRecognition();
+
     updateText("voice-status", "STANDBY");
-
-    if (typeof setStatus === "function") {
-
-        setStatus("● JARVIS IN STANDBY");
-
-    }
 
     console.log("JARVIS ENTERED STANDBY.");
 
-    // Recognition remains active for wake commands.
-
-    scheduleVoiceRecognition();
-
 }
 
-
-/* =========================================
-   WAKE JARVIS
-========================================= */
+// ==================================================
+// WAKE JARVIS
+// ==================================================
 
 function wakeJarvis() {
 
@@ -2440,70 +2234,43 @@ function wakeJarvis() {
 
     updateText("voice-status", "LISTENING");
 
-    if (typeof setStatus === "function") {
-
-        setStatus("● JARVIS ONLINE");
-
-    }
-
     console.log("JARVIS AWAKENED.");
 
-    speakWithFishAudio(
-        "I'm back online, Sir."
-    );
+    speakWithFishAudio("I'm back online, Sir.");
 
 }
 
-
-/* =========================================
-   NATIVE SPEECH RESULT
-========================================= */
+// ==================================================
+// NATIVE SPEECH RESULT
+// ==================================================
 
 window.onNativeSpeechResult = function(recognizedText) {
 
     JARVIS.voiceActive = false;
 
     if (!recognizedText) {
-
         scheduleVoiceRecognition();
-
         return;
-
     }
 
     const message = String(recognizedText).trim();
 
     if (!message) {
-
         scheduleVoiceRecognition();
-
         return;
-
     }
 
     console.log("RECOGNIZED SPEECH:", message);
 
-
-    // STANDBY MODE
-
     if (JARVIS.isInStandby) {
 
         if (isWakeCommand(message)) {
-
             wakeJarvis();
-
-        } else {
-
-            scheduleVoiceRecognition();
-
         }
 
         return;
 
     }
-
-
-    // STANDBY COMMAND
 
     if (isStandbyCommand(message)) {
 
@@ -2513,22 +2280,7 @@ window.onNativeSpeechResult = function(recognizedText) {
 
     }
 
-
-    updateText(
-        "voice-status",
-        "PROCESSING"
-    );
-
-    if (typeof setStatus === "function") {
-
-        setStatus("● VOICE COMMAND RECEIVED");
-
-    }
-
-
-    // IMPORTANT:
-    // Your original sendCommand() reads from the input field.
-    // Therefore, put recognized speech into that field first.
+    updateText("voice-status", "PROCESSING");
 
     const input = document.getElementById("command-input");
 
@@ -2546,36 +2298,21 @@ window.onNativeSpeechResult = function(recognizedText) {
 
     sendCommand();
 
-    // Device commands can return before the AI engine's
-    // finally block runs, so schedule recognition here too.
-
-    scheduleVoiceRecognition();
-
 };
 
-
-/* =========================================
-   NATIVE SPEECH STATUS
-========================================= */
+// ==================================================
+// NATIVE SPEECH STATUS
+// ==================================================
 
 window.onNativeSpeechStatus = function(status) {
 
     console.log("NATIVE SPEECH STATUS:", status);
 
-    if (typeof setStatus === "function") {
-
-        setStatus(
-            "● " + String(status).toUpperCase()
-        );
-
-    }
-
 };
 
-
-/* =========================================
-   NATIVE SPEECH ERROR
-========================================= */
+// ==================================================
+// NATIVE SPEECH ERROR
+// ==================================================
 
 window.onNativeSpeechError = function(error) {
 
@@ -2585,107 +2322,61 @@ window.onNativeSpeechError = function(error) {
 
     updateText(
         "voice-status",
-        JARVIS.isInStandby
-            ? "STANDBY"
-            : "VOICE ERROR"
+        JARVIS.isInStandby ? "STANDBY" : "VOICE ERROR"
     );
 
-    scheduleVoiceRecognition();
+    if (JARVIS.voiceRequested && !JARVIS.isInStandby) {
+        scheduleVoiceRecognition();
+    }
 
 };
-
-
-/* =========================================
-   ANDROID DEVICE CALLBACKS
-========================================= */
+// ==================================================
+// ANDROID DEVICE CALLBACKS
+// ==================================================
 
 window.onDeviceResult = function(result) {
 
     console.log("DEVICE RESULT:", result);
 
-    if (typeof addMessage === "function") {
-
-        addMessage(
-            "JARVIS",
-            String(result),
-            "jarvis-message"
-        );
-
-    }
+    addMessage(
+        "JARVIS",
+        String(result),
+        "jarvis-message"
+    );
 
 };
-
 
 window.onDeviceError = function(error) {
 
     console.error("DEVICE ERROR:", error);
 
-    if (typeof addMessage === "function") {
-
-        addMessage(
-            "JARVIS",
-            "I couldn't complete that device command. " + String(error),
-            "jarvis-message"
-        );
-
-    }
+    addMessage(
+        "JARVIS",
+        "I couldn't complete that device command. " + String(error),
+        "jarvis-message"
+    );
 
 };
-
 
 window.onDeviceContactsResult = function(contacts) {
 
     console.log("CONTACT RESULTS:", contacts);
 
-    if (typeof addMessage === "function") {
-
-        addMessage(
-            "JARVIS",
-            Array.isArray(contacts) && contacts.length
-                ? "Contact search completed."
-                : "No matching contacts were found.",
-            "jarvis-message"
-        );
-
-    }
-
-};
-
-
-/* =========================================
-   ANDROID APPLICATION CALLBACK
-========================================= */
-
-window.onInstalledAppsResult = function(apps) {
-
-    if (!Array.isArray(apps)) {
-
-        console.error("INVALID APPLICATION LIST.");
-
-        return;
-
-    }
-
-    JARVIS.installedApps = apps.filter(app =>
-
-        app &&
-        typeof app.name === "string"
-
-    );
-
-    console.log(
-        "INSTALLED APPLICATIONS:",
-        JARVIS.installedApps.length
+    addMessage(
+        "JARVIS",
+        Array.isArray(contacts) && contacts.length
+            ? "Contact search completed."
+            : "No matching contacts were found.",
+        "jarvis-message"
     );
 
 };
 
+// ==================================================
+// GLOBAL ERROR REPORTING
+// ==================================================
 
-/* =========================================
-   GLOBAL ERROR REPORTING
-========================================= */
-
-window.addEventListener("error", function(event) {
+window.addEventListener("error", event => {
 
     console.error(
         "JARVIS SYSTEM ERROR:",
@@ -2696,8 +2387,7 @@ window.addEventListener("error", function(event) {
 
 });
 
-
-window.addEventListener("unhandledrejection", function(event) {
+window.addEventListener("unhandledrejection", event => {
 
     console.error(
         "JARVIS ASYNC ERROR:",
@@ -2706,37 +2396,26 @@ window.addEventListener("unhandledrejection", function(event) {
 
 });
 
+// ==================================================
+// EXPOSE REQUIRED FUNCTIONS
+// ==================================================
 
-/* =========================================
-   SYSTEM INITIALIZATION
-========================================= */
+window.openModule = openModule;
+window.closeModule = closeModule;
+window.sendCommand = sendCommand;
+window.toggleVoice = toggleVoice;
 
-initializeAudio();
+// ==================================================
+// FINAL SYSTEM INFORMATION
+// ==================================================
 
-console.log(
-    "JARVIS CORE 7.0 — PROJECT NIGHTFALL"
-);
-
-console.log(
-    "VOICE ENGINE: INITIALIZED"
-);
-
-console.log(
-    "FISH AUDIO: CONFIGURED"
-);
-
-console.log(
-    "STANDBY SYSTEM: INITIALIZED"
-);
-
-console.log(
-    "AI: GROQ"
-);
-
-console.log(
-    "SEARCH: TAVILY"
-);
-
-console.log(
-    "CREATOR: JAFAR MUHAMMAD LAWAL"
-);
+console.log("======================================");
+console.log("JARVIS CORE 7.0 — PROJECT NIGHTFALL");
+console.log("AI ENGINE: GROQ");
+console.log("WEB SEARCH: TAVILY");
+console.log("VOICE ENGINE: FISH AUDIO");
+console.log("ANDROID BRIDGE: CONNECTED WHEN AVAILABLE");
+console.log("CAMERA VISION: ANDROID ML KIT");
+console.log("MEMORY: LOCAL STORAGE");
+console.log("CREATOR: JAFAR MUHAMMAD LAWAL");
+console.log("======================================");
