@@ -43,4 +43,24 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.webkit:webkit:1.12.1")
+
+    // CAMERA X
+    val cameraXVersion = "1.4.2"
+
+    implementation("androidx.camera:camera-core:$cameraXVersion")
+    implementation("androidx.camera:camera-camera2:$cameraXVersion")
+    implementation("androidx.camera:camera-lifecycle:$cameraXVersion")
+    implementation("androidx.camera:camera-view:$cameraXVersion")
+
+    // ON-DEVICE BARCODE AND QR SCANNING
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+
+    // ON-DEVICE TEXT RECOGNITION
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+
+    // ON-DEVICE OBJECT DETECTION
+    implementation("com.google.mlkit:object-detection:17.0.2")
+
+    // ON-DEVICE FACE DETECTION
+    implementation("com.google.mlkit:face-detection:16.1.7")
 }
