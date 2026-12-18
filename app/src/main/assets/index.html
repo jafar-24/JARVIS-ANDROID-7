@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
 
@@ -20,6 +21,7 @@
     <div id="background-grid"></div>
     <div id="particles"></div>
 
+    <!-- TOP BAR -->
     <header class="top-bar">
 
         <div class="brand">
@@ -38,8 +40,11 @@
 
     </header>
 
+
+    <!-- MAIN COMMAND CENTER -->
     <main class="command-center">
 
+        <!-- LEFT PANEL -->
         <section class="left-panel glass-panel">
 
             <h2>CORE INTELLIGENCE</h2>
@@ -64,8 +69,20 @@
                 <strong id="voice-status">STANDBY</strong>
             </div>
 
+            <div class="data-item">
+                <span>VISION</span>
+                <strong id="vision-status">STANDBY</strong>
+            </div>
+
+            <div class="data-item">
+                <span>SECURITY</span>
+                <strong id="security-status">MONITORING</strong>
+            </div>
+
         </section>
 
+
+        <!-- CENTRAL REACTOR -->
         <section class="reactor-section">
 
             <div class="reactor-heading">
@@ -97,6 +114,8 @@
 
         </section>
 
+
+        <!-- RIGHT PANEL -->
         <section class="right-panel glass-panel">
 
             <h2>SYSTEM OPERATIONS</h2>
@@ -125,6 +144,90 @@
 
     </main>
 
+
+    <!-- CAMERA VISION INTERFACE -->
+    <section id="vision-workspace" class="vision-workspace glass-panel" hidden>
+
+        <div class="interaction-heading">
+            <span>CAMERA VISION INTELLIGENCE</span>
+            <span id="vision-engine-status">ON-DEVICE PROCESSING</span>
+        </div>
+
+        <div class="vision-information">
+
+            <h2>VISUAL ANALYSIS SYSTEM</h2>
+
+            <p>
+                Select a vision mode to let JARVIS analyse what the camera sees.
+                Image processing is performed on your device.
+            </p>
+
+        </div>
+
+        <div class="vision-controls">
+
+            <button class="control-button" onclick="startVisionMode('objects')">
+                OBJECT DETECTION
+                <span>01</span>
+            </button>
+
+            <button class="control-button" onclick="startVisionMode('text')">
+                TEXT RECOGNITION
+                <span>02</span>
+            </button>
+
+            <button class="control-button" onclick="startVisionMode('qr')">
+                QR CODE SCANNER
+                <span>03</span>
+            </button>
+
+            <button class="control-button" onclick="startVisionMode('faces')">
+                FACE DETECTION
+                <span>04</span>
+            </button>
+
+        </div>
+
+        <div class="vision-result-panel">
+
+            <div class="data-item">
+                <span>ACTIVE MODE</span>
+                <strong id="vision-active-mode">NONE</strong>
+            </div>
+
+            <div class="data-item">
+                <span>CAMERA STATUS</span>
+                <strong id="vision-camera-status">OFFLINE</strong>
+            </div>
+
+            <div class="vision-output">
+
+                <h3>ANALYSIS RESULTS</h3>
+
+                <div id="vision-results" aria-live="polite">
+                    Awaiting visual input...
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="vision-footer">
+
+            <button class="control-button" onclick="stopVisionMode()">
+                STOP CAMERA
+            </button>
+
+            <button class="control-button" onclick="closeModule('vision')">
+                CLOSE VISION
+            </button>
+
+        </div>
+
+    </section>
+
+
+    <!-- COMMAND INTERFACE -->
     <section class="interaction-panel glass-panel">
 
         <div class="interaction-heading">
@@ -133,10 +236,12 @@
         </div>
 
         <div id="conversation">
+
             <p class="jarvis-message">
                 JARVIS CORE 7.0 INITIALIZED.
                 AWAITING YOUR COMMAND, SIR.
             </p>
+
         </div>
 
         <div class="command-input">
@@ -167,6 +272,8 @@
 
     </section>
 
+
+    <!-- JAVASCRIPT -->
     <script src="script.js"></script>
 
 </body>
