@@ -1,46 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <!-- INTERNET -->
     <uses-permission android:name="android.permission.INTERNET" />
-
-    <!-- VOICE RECOGNITION -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-
-    <!-- CONTACTS -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
-
-    <!-- NOTIFICATIONS -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
-    <!-- INSTALLED APPLICATION DISCOVERY -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
     </queries>
-
     <application
         android:allowBackup="false"
         android:label="JARVIS CORE 7.0"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false"
         android:supportsRtl="true"
         android:hardwareAccelerated="true">
-
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:screenOrientation="portrait">
-
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-
         </activity>
-
     </application>
-
 </manifest>
