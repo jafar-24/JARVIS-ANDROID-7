@@ -63,9 +63,7 @@ const JARVIS = {
     tasks: [],
     installedApps: [],
 
-    currentModule: null,
-    currentVisionMode: null,
-    visionActive: false
+    currentModule: null
 
 };
 
@@ -154,7 +152,6 @@ function initializeSystem() {
     updateText("reactor-state", "REACTOR OPERATIONAL");
     updateText("ai-status", "READY");
     updateText("voice-status", "STANDBY");
-    updateText("vision-status", "STANDBY");
 
     console.log("JARVIS CORE 7.0 ONLINE");
 
@@ -941,16 +938,6 @@ async function sendCommand() {
 
     if (handleDeviceCommand(message)) return;
 
-    if (/^(?:open|show)\s+(?:camera\s+)?vision(?:\s+intelligence)?$/i.test(message)) {
-        openModule("vision");
-        return;
-    }
-
-    if (/^(?:stop|close)\s+(?:camera|vision)$/i.test(message)) {
-        stopVisionMode();
-        return;
-    }
-
     JARVIS.processing = true;
 
     updateText("ai-status", "PROCESSING");
@@ -1130,25 +1117,6 @@ function createModuleWindow() {
 
 function openModule(module) {
 
-    if (module === "vision") {
-
-        const workspace = document.getElementById(
-            "vision-workspace"
-        );
-
-        if (workspace) {
-            workspace.hidden = false;
-            workspace.scrollIntoView({
-                behavior: "smooth",
-                block: "center"
-            });
-            JARVIS.currentModule = "vision";
-            updateVisionDisplay();
-            return;
-        }
-
-    }
-
     const overlay = createModuleWindow();
 
     const title = document.getElementById("module-title");
@@ -1201,14 +1169,6 @@ function closeModule() {
 
     if (overlay) {
         overlay.style.display = "none";
-    }
-
-    const workspace = document.getElementById(
-        "vision-workspace"
-    );
-
-    if (workspace) {
-        workspace.hidden = true;
     }
 
     JARVIS.currentModule = null;
@@ -1600,265 +1560,6 @@ function renderSecurityModule(container) {
     );
 
 }
-// ==================================================
-// VISION INTELLIGENCE
-// ==================================================
-
-function renderVisionModule(container) {
-
-    container.replaceChildren();
-
-    container.appendChild(
-        moduleText("JARVIS CAMERA VISION INTELLIGENCE")
-    );
-
-    container.appendChild(
-        moduleText(
-            "Choose an on-device visual analysis mode. Camera images are processed locally."
-        )
-    );
-
-    const modes = [
-        ["OBJECT DETECTION", "objects"],
-        ["TEXT RECOGNITION", "text"],
-        ["QR CODE SCANNER", "qr"],
-        ["FACE DETECTION", "faces"]
-    ];
-
-    modes.forEach(([label, mode]) => {
-
-        container.appendChild(
-            moduleButton(label, () => startVisionMode(mode))
-        );
-
-    });
-
-    container.appendChild(
-        moduleButton("STOP CAMERA", stopVisionMode)
-    );
-
-}
-
-// ==================================================
-// START VISION MODE
-// ==================================================
-
-function startVisionMode(mode) {
-
-    const allowedModes = [
-        "objects",
-        "text",
-        "qr",
-        "faces"
-    ];
-
-    if (!allowedModes.includes(mode)) {
-        console.error("INVALID VISION MODE:", mode);
-        return;
-    }
-
-    if (!androidBridgeAvailable("startVision")) {
-
-        visionError(
-            "Camera Vision is unavailable. Check your installed Android app version."
-        );
-
-        return;
-
-    }
-
-    try {
-
-        JARVIS.currentVisionMode = mode;
-        JARVIS.visionActive = true;
-
-        updateVisionDisplay();
-
-        updateText("vision-status", "STARTING");
-        updateText("vision-camera-status", "STARTING");
-
-        const results = document.getElementById("vision-results");
-
-        if (results) {
-            results.textContent = "Starting camera analysis...";
-        }
-
-        window.AndroidVoice.startVision(mode);
-
-    } catch (error) {
-
-        console.error("VISION START ERROR:", error);
-
-        visionError(error.message);
-
-    }
-
-}
-
-// ==================================================
-// STOP VISION MODE
-// ==================================================
-
-function stopVisionMode() {
-
-    try {
-
-        if (androidBridgeAvailable("stopVision")) {
-            window.AndroidVoice.stopVision();
-        }
-
-    } catch (error) {
-
-        console.error("VISION STOP ERROR:", error);
-
-    }
-
-    JARVIS.visionActive = false;
-    JARVIS.currentVisionMode = null;
-
-    updateText("vision-status", "STANDBY");
-    updateText("vision-camera-status", "OFFLINE");
-    updateText("vision-active-mode", "NONE");
-    updateText("vision-engine-status", "ON-DEVICE PROCESSING");
-
-    const results = document.getElementById("vision-results");
-
-    if (results) {
-        results.textContent = "Camera stopped. Awaiting visual input...";
-    }
-
-}
-
-// ==================================================
-// VISION DISPLAY
-// ==================================================
-
-function updateVisionDisplay() {
-
-    updateText(
-        "vision-active-mode",
-        JARVIS.currentVisionMode
-            ? JARVIS.currentVisionMode.toUpperCase()
-            : "NONE"
-    );
-
-    updateText(
-        "vision-camera-status",
-        JARVIS.visionActive ? "ACTIVE" : "OFFLINE"
-    );
-
-}
-
-// ==================================================
-// VISION RESULTS CALLBACK
-// ==================================================
-
-window.onVisionResult = function(result) {
-
-    console.log("VISION RESULT:", result);
-
-    let output = "";
-
-    if (typeof result === "string") {
-
-        output = result;
-
-    } else {
-
-        try {
-            output = JSON.stringify(result, null, 2);
-        } catch (error) {
-            output = String(result);
-        }
-
-    }
-
-    const results = document.getElementById("vision-results");
-
-    if (results) {
-        results.textContent = output;
-    }
-
-    updateText("vision-status", "ANALYZING");
-
-};
-
-// ==================================================
-// VISION STATUS CALLBACK
-// ==================================================
-
-window.onVisionStatus = function(status) {
-
-    console.log("VISION STATUS:", status);
-
-    const value = String(status || "").toUpperCase();
-
-    updateText("vision-engine-status", value);
-
-    if (
-        value.includes("STOP") ||
-        value.includes("OFFLINE") ||
-        value.includes("CLOSED")
-    ) {
-
-        JARVIS.visionActive = false;
-
-        updateText("vision-status", "STANDBY");
-        updateText("vision-camera-status", "OFFLINE");
-
-    } else if (
-        value.includes("ACTIVE") ||
-        value.includes("START")
-    ) {
-
-        JARVIS.visionActive = true;
-
-        updateText("vision-status", "ACTIVE");
-        updateText("vision-camera-status", "ACTIVE");
-
-    }
-
-};
-
-// ==================================================
-// VISION ERROR CALLBACK
-// ==================================================
-
-window.onVisionError = function(error) {
-
-    console.error("VISION ERROR:", error);
-
-    visionError(error);
-
-};
-
-function visionError(error) {
-
-    JARVIS.visionActive = false;
-
-    updateText("vision-status", "ERROR");
-    updateText("vision-camera-status", "ERROR");
-
-    const results = document.getElementById("vision-results");
-
-    if (results) {
-        results.textContent = "VISION ERROR: " + String(error);
-    }
-
-}
-
-// ==================================================
-// VISION BUTTONS
-// ==================================================
-
-window.startVisionMode = startVisionMode;
-window.stopVisionMode = stopVisionMode;
-
-// ==================================================
-// VISION MODULE INITIALIZATION
-// ==================================================
-
-console.log("VISION INTELLIGENCE: INITIALIZED");
 // ==================================================
 // AUDIO INITIALIZATION
 // ==================================================
@@ -2415,7 +2116,6 @@ console.log("AI ENGINE: GROQ");
 console.log("WEB SEARCH: TAVILY");
 console.log("VOICE ENGINE: FISH AUDIO");
 console.log("ANDROID BRIDGE: CONNECTED WHEN AVAILABLE");
-console.log("CAMERA VISION: ANDROID ML KIT");
 console.log("MEMORY: LOCAL STORAGE");
 console.log("CREATOR: JAFAR MUHAMMAD LAWAL");
 console.log("======================================");
