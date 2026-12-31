@@ -993,6 +993,24 @@ class MainActivity : ComponentActivity() {
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
 
+                // Prefer the device's installed offline speech model. This avoids
+                // depending on a remote recognition service when one is available.
+                putExtra(
+                    RecognizerIntent.EXTRA_PREFER_OFFLINE,
+                    true
+                )
+
+                // Use the phone's configured language instead of forcing en-US.
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE,
+                    Locale.getDefault().toLanguageTag()
+                )
+
+                putExtra(
+                    RecognizerIntent.EXTRA_CALLING_PACKAGE,
+                    packageName
+                )
+
                 putExtra(
                     RecognizerIntent.EXTRA_PARTIAL_RESULTS,
                     true
@@ -1004,9 +1022,9 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            speechRecognizer?.startListening(intent)
-
+            // Set active before startListening so immediate callbacks are not lost.
             recognitionActive = true
+            speechRecognizer?.startListening(intent)
 
         } catch (e: Exception) {
 
