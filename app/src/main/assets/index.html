@@ -70,11 +70,6 @@
             </div>
 
             <div class="data-item">
-                <span>VISION</span>
-                <strong id="vision-status">STANDBY</strong>
-            </div>
-
-            <div class="data-item">
                 <span>SECURITY</span>
                 <strong id="security-status">MONITORING</strong>
             </div>
@@ -125,11 +120,6 @@
                 <span>01</span>
             </button>
 
-            <button class="control-button" onclick="openModule('vision')">
-                VISION INTELLIGENCE
-                <span>02</span>
-            </button>
-
             <button class="control-button" onclick="openModule('tasks')">
                 AUTONOMOUS TASKS
                 <span>03</span>
@@ -143,88 +133,6 @@
         </section>
 
     </main>
-
-
-    <!-- CAMERA VISION INTERFACE -->
-    <section id="vision-workspace" class="vision-workspace glass-panel" hidden>
-
-        <div class="interaction-heading">
-            <span>CAMERA VISION INTELLIGENCE</span>
-            <span id="vision-engine-status">ON-DEVICE PROCESSING</span>
-        </div>
-
-        <div class="vision-information">
-
-            <h2>VISUAL ANALYSIS SYSTEM</h2>
-
-            <p>
-                Select a vision mode to let JARVIS analyse what the camera sees.
-                Image processing is performed on your device.
-            </p>
-
-        </div>
-
-        <div class="vision-controls">
-
-            <button class="control-button" onclick="startVisionMode('objects')">
-                OBJECT DETECTION
-                <span>01</span>
-            </button>
-
-            <button class="control-button" onclick="startVisionMode('text')">
-                TEXT RECOGNITION
-                <span>02</span>
-            </button>
-
-            <button class="control-button" onclick="startVisionMode('qr')">
-                QR CODE SCANNER
-                <span>03</span>
-            </button>
-
-            <button class="control-button" onclick="startVisionMode('faces')">
-                FACE DETECTION
-                <span>04</span>
-            </button>
-
-        </div>
-
-        <div class="vision-result-panel">
-
-            <div class="data-item">
-                <span>ACTIVE MODE</span>
-                <strong id="vision-active-mode">NONE</strong>
-            </div>
-
-            <div class="data-item">
-                <span>CAMERA STATUS</span>
-                <strong id="vision-camera-status">OFFLINE</strong>
-            </div>
-
-            <div class="vision-output">
-
-                <h3>ANALYSIS RESULTS</h3>
-
-                <div id="vision-results" aria-live="polite">
-                    Awaiting visual input...
-                </div>
-
-            </div>
-
-        </div>
-
-        <div class="vision-footer">
-
-            <button class="control-button" onclick="stopVisionMode()">
-                STOP CAMERA
-            </button>
-
-            <button class="control-button" onclick="closeModule('vision')">
-                CLOSE VISION
-            </button>
-
-        </div>
-
-    </section>
 
 
     <!-- COMMAND INTERFACE -->
