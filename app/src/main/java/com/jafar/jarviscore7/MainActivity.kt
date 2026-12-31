@@ -865,6 +865,9 @@ class MainActivity : ComponentActivity() {
 
                         override fun onError(error: Int) {
 
+                            // Ignore callbacks caused by an intentional stop/cancel.
+                            if (!recognitionActive) return
+
                             recognitionActive = false
 
                             notifySpeechError(
@@ -1025,11 +1028,12 @@ class MainActivity : ComponentActivity() {
 
     private fun stopNativeRecognition() {
 
+        // Mark inactive before cancel so Android's expected ERROR_CLIENT callback
+        // is ignored by the listener above.
         recognitionActive = false
 
         try {
 
-            speechRecognizer?.stopListening()
             speechRecognizer?.cancel()
 
             notifySpeechStatus(
