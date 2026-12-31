@@ -1,6 +1,7 @@
 package com.jafar.jarviscore7
 
 import android.Manifest
+import android.graphics.Color
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
