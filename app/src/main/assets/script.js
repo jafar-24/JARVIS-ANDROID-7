@@ -2198,14 +2198,23 @@ window.onNativeSpeechError = function(error) {
 
     JARVIS.voiceActive = false;
 
-    console.error("NATIVE SPEECH ERROR:", error);
+    const detail = String(error || "Unknown Android speech-recognition error");
+
+    console.error("NATIVE SPEECH ERROR:", detail);
 
     updateText(
         "voice-status",
-        JARVIS.isInStandby ? "STANDBY" : "VOICE ERROR"
+        JARVIS.isInStandby ? "STANDBY" : "MIC ERROR"
     );
 
-    if (JARVIS.voiceRequested) {
+    // Show the actual Android failure instead of the vague VOICE ERROR label.
+    addMessage(
+        "JARVIS",
+        "Microphone input problem: " + detail,
+        "jarvis-message"
+    );
+
+    if (JARVIS.voiceRequested && !JARVIS.isInStandby) {
         scheduleVoiceRecognition();
     }
 
