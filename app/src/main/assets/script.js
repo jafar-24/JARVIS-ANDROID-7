@@ -2199,22 +2199,30 @@ window.onNativeSpeechError = function(error) {
     JARVIS.voiceActive = false;
 
     const detail = String(error || "Unknown Android speech-recognition error");
+    const isNetworkError = /network/i.test(detail);
 
     console.error("NATIVE SPEECH ERROR:", detail);
 
     updateText(
         "voice-status",
-        JARVIS.isInStandby ? "STANDBY" : "MIC ERROR"
+        JARVIS.isInStandby
+            ? "STANDBY"
+            : (isNetworkError ? "MIC NETWORK ERROR" : "MIC ERROR")
     );
 
-    // Show the actual Android failure instead of the vague VOICE ERROR label.
+    // Display the cause, but don't enter a rapid retry loop when Android's
+    // speech service reports a network failure.
     addMessage(
         "JARVIS",
         "Microphone input problem: " + detail,
         "jarvis-message"
     );
 
-    if (JARVIS.voiceRequested && !JARVIS.isInStandby) {
+    if (
+        JARVIS.voiceRequested &&
+        !JARVIS.isInStandby &&
+        !isNetworkError
+    ) {
         scheduleVoiceRecognition();
     }
 
