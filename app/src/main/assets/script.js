@@ -523,7 +523,7 @@ function normalizeNightfallPhrase(message) {
     return String(message || "")
         .toLowerCase()
         .replace(/[^a-z0-9' ]/g, " ")
-        .replace(/\\s+/g, " ")
+        .replace(/\s+/g, " ")
         .trim();
 }
 
@@ -1915,10 +1915,13 @@ async function speakWithFishAudio(text) {
             URL.revokeObjectURL(audioUrl);
 
             JARVIS.speaking = false;
+            JARVIS.listeningForInterrupt = false;
 
-            updateText("voice-status", "LISTENING");
+            updateText("voice-status", JARVIS.voiceMuted ? "MUTED" : "LISTENING");
 
-            if (JARVIS.voiceRequested) {
+            if (JARVIS.pendingStandby) {
+                enterJarvisStandby();
+            } else if (JARVIS.voiceRequested) {
                 scheduleVoiceRecognition();
             }
 
@@ -1929,10 +1932,13 @@ async function speakWithFishAudio(text) {
             URL.revokeObjectURL(audioUrl);
 
             JARVIS.speaking = false;
+            JARVIS.listeningForInterrupt = false;
 
             updateText("voice-status", "VOICE ERROR");
 
-            if (JARVIS.voiceRequested) {
+            if (JARVIS.pendingStandby) {
+                enterJarvisStandby();
+            } else if (JARVIS.voiceRequested) {
                 scheduleVoiceRecognition();
             }
 
@@ -2195,7 +2201,7 @@ window.onNativeSpeechError = function(error) {
         JARVIS.isInStandby ? "STANDBY" : "VOICE ERROR"
     );
 
-    if (JARVIS.voiceRequested && !JARVIS.isInStandby) {
+    if (JARVIS.voiceRequested) {
         scheduleVoiceRecognition();
     }
 
