@@ -643,6 +643,7 @@ function handleNightfallPhrase(message, options = {}) {
 
         case "mute":
             JARVIS.voiceMuted = true;
+            JARVIS.listeningForInterrupt = false;
             stopCurrentAudio();
             updateText("voice-status", "MUTED");
             nightfallReply("Voice output muted, Sir.", false);
@@ -651,6 +652,7 @@ function handleNightfallPhrase(message, options = {}) {
 
         case "unmute":
             JARVIS.voiceMuted = false;
+            JARVIS.listeningForInterrupt = false;
             updateText("voice-status", "LISTENING");
             nightfallReply("Voice output restored, Sir.", true);
             return true;
@@ -2122,7 +2124,9 @@ function wakeJarvis(response) {
     const greeting = response || "I'm back online, Sir.";
     nightfallReply(greeting, true);
 
-    if (!JARVIS.voiceRequested) {
+    if (JARVIS.voiceRequested && JARVIS.voiceMuted) {
+        scheduleVoiceRecognition();
+    } else if (!JARVIS.voiceRequested) {
         updateText("voice-status", "STANDBY");
     }
 }
