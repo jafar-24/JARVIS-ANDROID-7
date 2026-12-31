@@ -42,6 +42,12 @@ const JARVIS = {
     speaking: false,
     recognitionStarting: false,
     isInStandby: false,
+    voiceMuted: false,
+    audioPaused: false,
+    pendingStandby: false,
+    listeningForInterrupt: false,
+    doNotInterrupt: false,
+    lastAssistantResponse: "",
 
     recognitionTimer: null,
 
@@ -510,6 +516,224 @@ window.addEventListener("resize", () => {
 
 });
 // ==================================================
+// PROJECT NIGHTFALL - 47 VOICE PHRASES
+// ==================================================
+
+function normalizeNightfallPhrase(message) {
+    return String(message || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9' ]/g, " ")
+        .replace(/\\s+/g, " ")
+        .trim();
+}
+
+const NIGHTFALL_WAKE_PHRASES = {
+    "wake up jarvis": "I'm awake, Sir. At your service.",
+    "jarvis are you there": "At your service, Sir.",
+    "jarvis online": "Online and operational, Sir.",
+    "come alive jarvis": "Systems activated, Sir.",
+    "activate jarvis": "Activation complete. Standing by, Sir.",
+    "rise and shine jarvis": "Good to be back online, Sir.",
+    "wake up now": "Awake and listening, Sir.",
+    "jarvis come online": "I'm online, Sir.",
+    "look alive jarvis": "Online and fully operational, Sir.",
+    "jarvis i'm back": "Welcome back, Sir.",
+    "reboot your attention": "Attention restored, Sir.",
+    "jarvis report in": "All systems reporting normally, Sir.",
+    "are you operational": "Fully operational, Sir.",
+    "let's get started": "Ready when you are, Sir.",
+    "jarvis activate yourself": "Activation complete, Sir.",
+    "wake up daddy's home": "Welcome home, Sir. All systems are online. All protocols are operational. How may I assist you?",
+    "jarvis are you up": "For you, Sir, always."
+};
+
+const NIGHTFALL_STANDBY_PHRASES = {
+    "enter standby": "Entering standby, Sir.",
+    "go to standby jarvis": "Standing by, Sir.",
+    "stand down": "Standing down.",
+    "power down": "Powering down active interaction, Sir.",
+    "go to sleep": "Going into standby, Sir.",
+    "rest for now": "Understood, Sir. Standing by.",
+    "suspend operations": "Active operations suspended.",
+    "shut down voice interaction": "Voice interaction suspended, Sir.",
+    "that's all for now": "Very well, Sir. I'll stand by.",
+    "stand by until further notice": "Standing by until recalled, Sir.",
+    "return to idle": "Returning to idle mode.",
+    "deactivate voice mode": "Voice mode deactivated.",
+    "end active session": "Session ended, Sir.",
+    "quiet mode": "Quiet mode enabled, Sir.",
+    "jarvis disengage": "Disengaging active interaction, Sir."
+};
+
+const NIGHTFALL_INTERACTION_PHRASES = {
+    "enough": "interrupt",
+    "stop talking": "interrupt",
+    "mute": "mute",
+    "unmute": "unmute",
+    "be quiet": "interrupt",
+    "hold that thought": "pause",
+    "continue": "continue",
+    "repeat that": "repeat",
+    "louder": "louder",
+    "lower your voice": "quieter",
+    "listen to me": "listen",
+    "don't interrupt": "dont_interrupt",
+    "cancel that": "cancel",
+    "resume speaking": "resume",
+    "are you listening": "listening"
+};
+
+function nightfallReply(message, shouldSpeak = true) {
+    const reply = String(message || "");
+    if (!reply) return;
+    addMessage("JARVIS", reply, "jarvis-message");
+    saveConversation("assistant", reply);
+    if (shouldSpeak && JARVIS.voiceRequested && !JARVIS.voiceMuted) {
+        speakWithFishAudio(reply);
+    }
+}
+
+function handleNightfallPhrase(message, options = {}) {
+    const phrase = normalizeNightfallPhrase(message);
+    const interruptOnly = options.interruptOnly === true;
+
+    if (!phrase) return false;
+
+    if (JARVIS.isInStandby) {
+        const wakeReply = NIGHTFALL_WAKE_PHRASES[phrase];
+        if (!wakeReply) return false;
+        wakeJarvis(wakeReply);
+        return true;
+    }
+
+    if (!interruptOnly && Object.prototype.hasOwnProperty.call(NIGHTFALL_WAKE_PHRASES, phrase)) {
+        nightfallReply(NIGHTFALL_WAKE_PHRASES[phrase]);
+        return true;
+    }
+
+    if (!interruptOnly && Object.prototype.hasOwnProperty.call(NIGHTFALL_STANDBY_PHRASES, phrase)) {
+        const response = NIGHTFALL_STANDBY_PHRASES[phrase];
+        JARVIS.pendingStandby = true;
+        if (JARVIS.voiceRequested && !JARVIS.voiceMuted) {
+            nightfallReply(response);
+            if (!JARVIS.speaking) {
+                JARVIS.pendingStandby = false;
+                enterJarvisStandby();
+            }
+        } else {
+            nightfallReply(response, false);
+            JARVIS.pendingStandby = false;
+            enterJarvisStandby();
+        }
+        return true;
+    }
+
+    const action = NIGHTFALL_INTERACTION_PHRASES[phrase];
+    if (!action) return false;
+
+    switch (action) {
+        case "interrupt":
+            JARVIS.pendingStandby = false;
+            JARVIS.listeningForInterrupt = false;
+            stopCurrentAudio();
+            updateText("voice-status", "LISTENING");
+            addMessage("JARVIS", "Understood, Sir.", "jarvis-message");
+            scheduleVoiceRecognition();
+            return true;
+
+        case "mute":
+            JARVIS.voiceMuted = true;
+            stopCurrentAudio();
+            updateText("voice-status", "MUTED");
+            nightfallReply("Voice output muted, Sir.", false);
+            if (JARVIS.voiceRequested) scheduleVoiceRecognition();
+            return true;
+
+        case "unmute":
+            JARVIS.voiceMuted = false;
+            updateText("voice-status", "LISTENING");
+            nightfallReply("Voice output restored, Sir.", true);
+            return true;
+
+        case "pause":
+            if (JARVIS.audio && !JARVIS.audio.paused) {
+                JARVIS.audio.pause();
+                JARVIS.audioPaused = true;
+                JARVIS.speaking = false;
+            }
+            nightfallReply("Holding, Sir.", false);
+            if (JARVIS.voiceRequested) scheduleVoiceRecognition();
+            return true;
+
+        case "continue":
+        case "resume":
+            if (JARVIS.audio && JARVIS.audioPaused) {
+                JARVIS.audioPaused = false;
+                JARVIS.speaking = true;
+                JARVIS.audio.play().catch(error => {
+                    console.error("AUDIO RESUME ERROR:", error);
+                    JARVIS.speaking = false;
+                });
+                updateText("voice-status", "SPEAKING");
+            } else {
+                nightfallReply("There is no paused response to resume, Sir.", true);
+            }
+            return true;
+
+        case "repeat": {
+            const previous = [...JARVIS.history].reverse().find(item =>
+                item.role === "assistant" && item.content
+            );
+            if (previous) {
+                nightfallReply("Certainly, Sir. " + previous.content, true);
+            } else {
+                nightfallReply("I don't have a previous response to repeat, Sir.", true);
+            }
+            return true;
+        }
+
+        case "louder":
+            if (JARVIS.audio) JARVIS.audio.volume = Math.min(1, JARVIS.audio.volume + 0.15);
+            nightfallReply("Increasing voice volume, Sir.", false);
+            return true;
+
+        case "quieter":
+            if (JARVIS.audio) JARVIS.audio.volume = Math.max(0.1, JARVIS.audio.volume - 0.15);
+            nightfallReply("Reducing voice volume, Sir.", false);
+            return true;
+
+        case "listen":
+            JARVIS.pendingStandby = false;
+            stopCurrentAudio();
+            updateText("voice-status", "LISTENING");
+            nightfallReply("I'm listening, Sir.", false);
+            if (JARVIS.voiceRequested) scheduleVoiceRecognition();
+            return true;
+
+        case "dont_interrupt":
+            JARVIS.doNotInterrupt = true;
+            nightfallReply("Understood, Sir. I'll finish my response unless you say 'Enough'.", true);
+            return true;
+
+        case "cancel":
+            JARVIS.pendingStandby = false;
+            JARVIS.listeningForInterrupt = false;
+            stopCurrentAudio();
+            JARVIS.audioPaused = false;
+            nightfallReply("Cancelled, Sir.", false);
+            if (JARVIS.voiceRequested) scheduleVoiceRecognition();
+            return true;
+
+        case "listening":
+            nightfallReply("Every word, Sir.", true);
+            return true;
+
+        default:
+            return false;
+    }
+}
+
+// ==================================================
 // COMMAND SYSTEM
 // ==================================================
 
@@ -933,6 +1157,8 @@ async function sendCommand() {
     input.value = "";
 
     saveConversation("user", message);
+
+    if (handleNightfallPhrase(message)) return;
 
     if (handleMemoryCommand(message)) return;
 
@@ -1574,10 +1800,13 @@ function initializeAudio() {
         JARVIS.audio.onended = () => {
 
             JARVIS.speaking = false;
+            JARVIS.listeningForInterrupt = false;
 
-            updateText("voice-status", "LISTENING");
+            updateText("voice-status", JARVIS.voiceMuted ? "MUTED" : "LISTENING");
 
-            if (JARVIS.voiceRequested) {
+            if (JARVIS.pendingStandby) {
+                enterJarvisStandby();
+            } else if (JARVIS.voiceRequested) {
                 scheduleVoiceRecognition();
             }
 
@@ -1635,7 +1864,7 @@ async function speakWithFishAudio(text) {
 
     if (!text || !text.trim()) return;
 
-    if (!JARVIS.voiceRequested || JARVIS.isInStandby) return;
+    if (!JARVIS.voiceRequested || JARVIS.isInStandby || JARVIS.voiceMuted) return;
 
     try {
 
@@ -1643,6 +1872,8 @@ async function speakWithFishAudio(text) {
         stopCurrentAudio();
 
         JARVIS.speaking = true;
+        JARVIS.audioPaused = false;
+        JARVIS.listeningForInterrupt = true;
 
         updateText("voice-status", "SPEAKING");
 
@@ -1708,16 +1939,23 @@ async function speakWithFishAudio(text) {
         };
 
         await JARVIS.audio.play();
+        // Listen for "Enough", "Mute", and other interruption commands during playback.
+        if (JARVIS.voiceRequested && JARVIS.listeningForInterrupt) {
+            startVoiceRecognition();
+        }
 
     } catch (error) {
 
         console.error("FISH AUDIO ERROR:", error);
 
         JARVIS.speaking = false;
+        JARVIS.listeningForInterrupt = false;
 
         updateText("voice-status", "VOICE ERROR");
 
-        if (JARVIS.voiceRequested) {
+        if (JARVIS.pendingStandby) {
+            enterJarvisStandby();
+        } else if (JARVIS.voiceRequested) {
             scheduleVoiceRecognition();
         }
 
@@ -1737,6 +1975,7 @@ function stopCurrentAudio() {
 
             JARVIS.audio.pause();
             JARVIS.audio.currentTime = 0;
+            JARVIS.audioPaused = false;
 
         }
 
@@ -1755,36 +1994,21 @@ function stopCurrentAudio() {
 // ==================================================
 
 function toggleVoice() {
-
     JARVIS.voiceRequested = !JARVIS.voiceRequested;
-
     const button = document.getElementById("voice-button");
 
-    if (button) {
-
-        button.textContent = JARVIS.voiceRequested
-            ? "VOICE ON"
-            : "VOICE";
-
-    }
+    if (button) button.textContent = JARVIS.voiceRequested ? "VOICE ON" : "VOICE";
 
     if (JARVIS.voiceRequested) {
-
         unlockJarvisAudio();
-
         startVoiceRecognition();
-
-        updateText("voice-status", "LISTENING");
-
+        updateText("voice-status", JARVIS.voiceMuted ? "MUTED" : "LISTENING");
     } else {
-
+        JARVIS.listeningForInterrupt = false;
         stopVoiceRecognition();
         stopCurrentAudio();
-
         updateText("voice-status", "STANDBY");
-
     }
-
 }
 
 // ==================================================
@@ -1792,36 +2016,24 @@ function toggleVoice() {
 // ==================================================
 
 function startVoiceRecognition() {
-
     if (!JARVIS.voiceRequested) return;
-    if (JARVIS.speaking) return;
+    if (JARVIS.speaking && !JARVIS.listeningForInterrupt) return;
     if (JARVIS.voiceActive) return;
     if (JARVIS.processing) return;
 
     if (!androidBridgeAvailable("startListening")) {
-
         updateText("voice-status", "INPUT UNAVAILABLE");
-
         return;
-
     }
 
     try {
-
         JARVIS.voiceActive = true;
-
         window.AndroidVoice.startListening();
-
     } catch (error) {
-
         JARVIS.voiceActive = false;
-
         console.error("VOICE RECOGNITION ERROR:", error);
-
         updateText("voice-status", "VOICE ERROR");
-
     }
-
 }
 
 // ==================================================
@@ -1829,29 +2041,20 @@ function startVoiceRecognition() {
 // ==================================================
 
 function stopVoiceRecognition() {
-
     if (JARVIS.recognitionTimer) {
-
         clearTimeout(JARVIS.recognitionTimer);
-
         JARVIS.recognitionTimer = null;
-
     }
 
     try {
-
         if (androidBridgeAvailable("stopListening")) {
             window.AndroidVoice.stopListening();
         }
-
     } catch (error) {
-
         console.error("STOP RECOGNITION ERROR:", error);
-
     }
 
     JARVIS.voiceActive = false;
-
 }
 
 // ==================================================
@@ -1859,86 +2062,63 @@ function stopVoiceRecognition() {
 // ==================================================
 
 function scheduleVoiceRecognition() {
-
     if (!JARVIS.voiceRequested) return;
-    if (JARVIS.speaking) return;
     if (JARVIS.processing) return;
-    if (JARVIS.isInStandby) return;
+    if (JARVIS.speaking && !JARVIS.listeningForInterrupt) return;
 
-    if (JARVIS.recognitionTimer) {
-        clearTimeout(JARVIS.recognitionTimer);
-    }
+    if (JARVIS.recognitionTimer) clearTimeout(JARVIS.recognitionTimer);
 
     JARVIS.recognitionTimer = setTimeout(() => {
-
         JARVIS.recognitionTimer = null;
-
         startVoiceRecognition();
-
-    }, 1200);
-
+    }, 700);
 }
 
 // ==================================================
-// STANDBY COMMAND DETECTION
+// STANDBY AND WAKE-UP
 // ==================================================
 
 function isStandbyCommand(message) {
-
-    return /\b(go to standby|enter standby|standby|stand by|sleep|go to sleep|power down|stop listening)\b/i
-        .test(message);
-
+    return Object.prototype.hasOwnProperty.call(
+        NIGHTFALL_STANDBY_PHRASES,
+        normalizeNightfallPhrase(message)
+    );
 }
 
 function isWakeCommand(message) {
-
-    return /\b(wake up|wake up jarvis|wake|come back online|resume operation)\b/i
-        .test(message);
-
+    return Object.prototype.hasOwnProperty.call(
+        NIGHTFALL_WAKE_PHRASES,
+        normalizeNightfallPhrase(message)
+    );
 }
-
-// ==================================================
-// ENTER STANDBY
-// ==================================================
 
 function enterJarvisStandby() {
-
     JARVIS.isInStandby = true;
-
+    JARVIS.pendingStandby = false;
+    JARVIS.listeningForInterrupt = false;
     stopCurrentAudio();
-
-    if (JARVIS.recognitionTimer) {
-
-        clearTimeout(JARVIS.recognitionTimer);
-
-        JARVIS.recognitionTimer = null;
-
-    }
-
     stopVoiceRecognition();
-
     updateText("voice-status", "STANDBY");
-
     console.log("JARVIS ENTERED STANDBY.");
 
+    // Keep a low-duty recognition loop available for wake phrases
+    // while voice mode remains enabled.
+    if (JARVIS.voiceRequested) scheduleVoiceRecognition();
 }
 
-// ==================================================
-// WAKE JARVIS
-// ==================================================
-
-function wakeJarvis() {
-
+function wakeJarvis(response) {
     if (!JARVIS.isInStandby) return;
 
     JARVIS.isInStandby = false;
-
     updateText("voice-status", "LISTENING");
-
     console.log("JARVIS AWAKENED.");
 
-    speakWithFishAudio("I'm back online, Sir.");
+    const greeting = response || "I'm back online, Sir.";
+    nightfallReply(greeting, true);
 
+    if (!JARVIS.voiceRequested) {
+        updateText("voice-status", "STANDBY");
+    }
 }
 
 // ==================================================
@@ -1946,7 +2126,6 @@ function wakeJarvis() {
 // ==================================================
 
 window.onNativeSpeechResult = function(recognizedText) {
-
     JARVIS.voiceActive = false;
 
     if (!recognizedText) {
@@ -1955,7 +2134,6 @@ window.onNativeSpeechResult = function(recognizedText) {
     }
 
     const message = String(recognizedText).trim();
-
     if (!message) {
         scheduleVoiceRecognition();
         return;
@@ -1964,41 +2142,32 @@ window.onNativeSpeechResult = function(recognizedText) {
     console.log("RECOGNIZED SPEECH:", message);
 
     if (JARVIS.isInStandby) {
-
-        if (isWakeCommand(message)) {
-            wakeJarvis();
-        }
-
+        handleNightfallPhrase(message);
+        if (JARVIS.isInStandby) scheduleVoiceRecognition();
         return;
-
     }
 
-    if (isStandbyCommand(message)) {
-
-        enterJarvisStandby();
-
+    // While Fish Audio is playing, accept only the explicit interaction
+    // commands. Ignore any transcript that may simply be audio echo.
+    if (JARVIS.speaking || JARVIS.listeningForInterrupt) {
+        if (handleNightfallPhrase(message, { interruptOnly: true })) return;
+        scheduleVoiceRecognition();
         return;
-
     }
+
+    if (handleNightfallPhrase(message)) return;
 
     updateText("voice-status", "PROCESSING");
-
     const input = document.getElementById("command-input");
 
     if (!input) {
-
         console.error("COMMAND INPUT NOT FOUND.");
-
         scheduleVoiceRecognition();
-
         return;
-
     }
 
     input.value = message;
-
     sendCommand();
-
 };
 
 // ==================================================
