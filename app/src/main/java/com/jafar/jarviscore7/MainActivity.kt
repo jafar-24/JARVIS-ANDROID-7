@@ -900,6 +900,9 @@ class MainActivity : ComponentActivity() {
                                     SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
                                         "I didn't hear anything."
 
+                                    13 ->
+                                        "The selected speech service does not have the requested language available. Check its language settings or install a supported speech language."
+
                                     else ->
                                         "Speech recognition error: $error"
                                 }
@@ -993,19 +996,10 @@ class MainActivity : ComponentActivity() {
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
 
-                // Prefer the device's installed offline speech model. This avoids
-                // depending on a remote recognition service when one is available.
-                putExtra(
-                    RecognizerIntent.EXTRA_PREFER_OFFLINE,
-                    true
-                )
-
-                // Use the phone's configured language instead of forcing en-US.
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE,
-                    Locale.getDefault().toLanguageTag()
-                )
-
+                // Let Android's selected recognition service choose its supported
+                // language and online/offline mode. Forcing a device locale or
+                // offline model can cause ERROR_LANGUAGE_UNAVAILABLE (13).
+                
                 putExtra(
                     RecognizerIntent.EXTRA_CALLING_PACKAGE,
                     packageName
